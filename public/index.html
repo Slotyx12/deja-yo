@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Déjà Yo</title>
+<meta name="claude:search" content="Déjà Yo es un juego arcade de oficina en el navegador. Recoges cafés, correos y cruasanes mientras esquivas a tus versiones de las horas anteriores, que repiten todo lo que hiciste. Partidas de dos minutos con teclado, mando o pantalla táctil.">
+<meta name="description" content="Un arcade de oficina en el que tu peor compañero eres tú hace una hora.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="Déjà Yo">
+<meta property="og:description" content="Un arcade de oficina en el que tu peor compañero eres tú hace una hora. ¿Me superas?">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123f49">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12' cy='17' r='10' fill='%23ff5a48' stroke='%2314262e' stroke-width='2'/%3E%3Ccircle cx='20' cy='15' r='10' fill='%23ffd21f' stroke='%2314262e' stroke-width='2'/%3E%3Ccircle cx='18' cy='14' r='1.8'/%3E%3Ccircle cx='24' cy='14' r='1.8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<main id="marco">
+  <canvas id="lienzo" aria-label="Oficina vista desde arriba, donde se juega"></canvas>
+  <button id="b-pausa" type="button" hidden aria-label="Pausa"><i></i><i></i></button>
+
+  <section data-pantalla="titulo" class="portada">
+    <div class="cartel">
+      <p class="empresa"><span id="marca"></span><img id="logo" alt="" hidden> planta 3</p>
+      <h1>Déjà Yo</h1>
+      <p class="lema">Es lunes. Cada hora vuelve a empezar y tu yo de antes sigue por ahí, estorbando.</p>
+      <div class="botones">
+        <button id="b-reto" type="button" hidden></button>
+        <button id="b-jugar" type="button" class="principal">Fichar y jugar</button>
+        <button id="b-diario" type="button">Lunes del día<small></small></button>
+        <button id="b-extra" type="button">Horas extra<small></small></button>
+      </div>
+      <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> para moverte, <kbd>Espacio</kbd> para esprintar<br><kbd>Esc</kbd> pausa, <kbd>R</kbd> reinicia, <kbd>M</kbd> silencia</p>
+    </div>
+    <footer><button type="button" class="b-sonido plano"><span></span></button><b id="record"></b><span id="aviso"></span></footer>
+  </section>
+
+  <section data-pantalla="pausa" class="velo" hidden>
+    <div class="panel">
+      <h2>Pausa para el café</h2>
+      <div class="botones">
+        <button id="b-seguir" type="button" class="principal">Seguir</button>
+        <button id="b-reiniciar" type="button">Reiniciar</button>
+        <button type="button" class="b-sonido"><span></span></button>
+        <button id="b-salir" type="button">Salir a la portada</button>
+      </div>
+    </div>
+  </section>
+
+  <section data-pantalla="fin" class="velo" hidden>
+    <div class="panel ancho">
+      <div class="texto">
+        <h2 id="fin-titulo"></h2>
+        <p id="fin-texto"></p>
+        <div class="total"><strong id="fin-letra"></strong><div><b id="fin-puntos"></b><span id="fin-nota"></span></div></div>
+        <p id="fin-record"></p>
+        <dl id="fin-datos"></dl>
+        <div class="botones">
+          <button id="b-otra" type="button" class="principal">Otra vez</button>
+          <button id="b-continuar" type="button"></button>
+          <button id="b-enlace" type="button">Retar a alguien</button>
+          <button id="b-poster" type="button">Guardar póster</button>
+          <button id="b-menu" type="button">Portada</button>
+        </div>
+      </div>
+      <img id="fin-poster" alt="Póster con el recorrido de cada hora de tu partida">
+    </div>
+  </section>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "deja-yo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Déjà Yo: un arcade de oficina en el que tu peor compañero eres tú hace una hora.",
+  "scripts": {
+    "start": "node tools/servidor.js",
+    "test": "node --test",
+    "offline": "node tools/empaquetar.js"
+  }
+}
