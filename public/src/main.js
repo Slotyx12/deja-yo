@@ -2,6 +2,8 @@ import { DT, HORAS, avanzar, continuar, crearPartida, nota, sorpresa } from './s
 import { C, H, W, avanzarFx, confeti, fx, limpiarFx, onda, pintar, poster, rotulo, temblar } from './dibujo.js';
 import { ambiente, encender, pausar, silenciar, son } from './audio.js';
 import { MARCA } from './marca.js';
+import { MAX_CINTA, afinar, diaMadrid, grabar } from './cinta.js';
+import { jugador, olvidarJugador, pedir, recordarApodo } from './tabla.js';
 
 const $ = (id) => document.getElementById(id);
 const lienzo = $('lienzo'), c = lienzo.getContext('2d'), marco = $('marco');
@@ -13,12 +15,13 @@ const datos = { record: { normal: 0, extra: 0 }, diario: {}, victorias: 0, parti
 try { Object.assign(datos, JSON.parse(localStorage.getItem(CLAVE) || '{}')); } catch { /* sin almacenamiento */ }
 const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* da igual */ } };
 
-const hoy = () => { const d = new Date(); return `d${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+const hoy = () => diaMadrid();
 const semillaNueva = () => Math.random().toString(36).slice(2, 8);
 const leerReto = () => { const m = /^#reto-([a-z0-9]{1,12})-(\d{1,6})(-extra)?$/.exec(location.hash); return m && { semilla: m[1], meta: +m[2], modo: m[3] ? 'extra' : 'normal' }; };
 let reto = leerReto();
 
 /* ---------- Estado ---------- */
+let cinta = [], reanuda = false, publicable = null, tabla = null, vuelveA = 'titulo';
 let g, op, pantalla = 'titulo', reloj = 0, ultimo = 0, resto = 0, esc = 1, tFin = 0, sigCharla = 1, ultPrisa = 0, tactil = matchMedia('(pointer: coarse)').matches;
 export const partida = () => g; // para las pruebas en navegador
 
@@ -34,7 +37,7 @@ function demo() {
 
 function empezar(opciones) {
   op = opciones; encender(); limpiarFx();
-  g = crearPartida(op); g.antes = true;
+  g = crearPartida(op); cinta = []; reanuda = true; publicable = null;
   datos.partidas++; guardar(); mostrar('juego'); musicar(); resto = 0; tFin = 0;
 }
 const otraVez = () => empezar({ ...op, semilla: op.tipo === 'libre' ? semillaNueva() : op.semilla });
@@ -57,11 +60,11 @@ function titulo() {
   x.querySelector('small').textContent = datos.victorias ? 'Un solo café y menos tiempo' : 'Se desbloquea al salir a tu hora';
   $('b-diario').querySelector('small').textContent = datos.diario[hoy()] ? `Tu marca de hoy: ${num(datos.diario[hoy()])}` : 'La misma oficina para todos';
   $('record').textContent = datos.record.normal ? `Tu récord: ${num(datos.record.normal)}` : '';
-  mostrar('titulo');
+  mostrar('titulo'); if (tabla?.dia !== hoy()) consultar(); else $('b-tabla').hidden = false;
 }
 function pausa(v) {
   if (v && pantalla === 'juego' && g.fase !== 'fin') { mostrar('pausa'); teclas.clear(); pausar(true); }
-  else if (!v && pantalla === 'pausa') { pausar(false); g.antes = true; mostrar('juego'); }
+  else if (!v && pantalla === 'pausa') { pausar(false); reanuda = true; mostrar('juego'); }
 }
 function mudo(v = !datos.mudo) { datos.mudo = v; silenciar(v); guardar(); for (const b of document.querySelectorAll('.b-sonido')) { b.setAttribute('aria-pressed', String(!v)); b.querySelector('span').textContent = v ? 'Sonido: no' : 'Sonido: sí'; } }
 
@@ -117,8 +120,46 @@ function resultados() {
   $('fin-poster').hidden = !ultimoPoster; if (ultimoPoster) $('fin-poster').src = ultimoPoster.toDataURL('image/jpeg', 0.85);
   const incrustado = window.self !== window.top;
   $('b-poster').hidden = !ultimoPoster || incrustado; $('b-enlace').hidden = incrustado || !cuenta; $('b-enlace').textContent = 'Retar a alguien';
+  publicable = op.tipo === 'diario' && cuenta && g.puntos > 0 && cinta.length <= MAX_CINTA ? { dia: op.semilla, puntos: g.puntos, cinta } : null;
+  $('b-publicar').hidden = !tabla || !publicable;
   mostrar('fin');
 }
+
+/* ---------- Clasificación del día ---------- */
+async function consultar() { const t = await pedir(); if (!t.error) tabla = t; $('b-tabla').hidden = !!t.error; return t; }
+function verTabla(desde) {
+  vuelveA = desde; pintarTabla(); mostrar('tabla'); decir('');
+  if (!publicable || desde !== 'fin') { decir('Un momento…'); consultar().then((t) => { if (pantalla === 'tabla') { pintarTabla(); decir(t.error || ''); } }); }
+}
+const decir = (t) => { $('tabla-aviso').textContent = t; };
+function pintarTabla() {
+  const d = tabla?.dia ?? hoy(), fila = (f) => {
+    const li = document.createElement('li'); li.classList.toggle('yo', f.yo);
+    for (const t of [`${f.puesto}.`, f.apodo, num(f.puntos)]) { const s = document.createElement('span'); s.textContent = t; li.append(s); }
+    return li;
+  };
+  $('tabla-dia').textContent = new Date(Date.UTC(+d.slice(1, 5), +d.slice(5, 7) - 1, +d.slice(7))).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const filas = (tabla?.filas ?? []).map(fila); if (tabla?.mia && tabla.mia.puesto > 10) filas.push(fila(tabla.mia));
+  $('tabla-lista').replaceChildren(...filas); $('tabla-vacia').hidden = filas.length > 0;
+  const publica = !!publicable && vuelveA === 'fin'; $('tabla-form').hidden = !publica;
+  if (publica) { $('b-enviar').textContent = `Publicar ${num(publicable.puntos)}`; $('apodo').value ||= jugador().apodo || ''; }
+  $('b-borrar').hidden = !jugador().id;
+}
+async function publicar() {
+  const apodo = $('apodo').value.trim(), envio = publicable; if (!envio) return;
+  if (apodo.length < 2) { decir('Escribe un apodo de 2 a 12 letras.'); $('apodo').focus(); return; }
+  $('b-enviar').disabled = true; decir('Comprobando tu partida…');
+  const t = await pedir('POST', { ...envio, apodo }, recordarApodo(apodo));
+  $('b-enviar').disabled = false;
+  if (t.error) { decir(t.error); return; }
+  tabla = t; if (publicable === envio) publicable = null; $('b-publicar').hidden = true;
+  pintarTabla(); decir(t.mia ? `Estás en el puesto ${t.mia.puesto} de ${t.total}.` : 'Publicado.'); son.reune(8);
+}
+async function borrarMarca() {
+  decir('Borrando…'); const t = await pedir('DELETE'); if (t.error) { decir(t.error); return; }
+  olvidarJugador(); $('apodo').value = ''; tabla = t; pintarTabla(); decir('Tus marcas ya no están en la clasificación.');
+}
+const cerrarTabla = () => (vuelveA === 'fin' ? mostrar('fin') : titulo());
 async function copiarReto() {
   // El modo va en el enlace: en Horas extra la oficina es otra.
   const clave = `reto-${op.semilla}-${g.puntos}${op.modo === 'extra' ? '-extra' : ''}`, url = `${location.href.split('#')[0]}#${clave}`, texto = `He hecho ${num(g.puntos)} puntos en Déjà Yo. ¿Me superas en la misma oficina? ${url}`;
@@ -134,9 +175,10 @@ const teclas = new Set(); let pideEsprint = 0, dedo = null, botonMando = false;
 const MAPA = { ArrowLeft: 'i', KeyA: 'i', ArrowRight: 'd', KeyD: 'd', ArrowUp: 'a', KeyW: 'a', ArrowDown: 'b', KeyS: 'b' };
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return;
   if (e.code === 'KeyM') { if (!e.repeat) mudo(); return; }
   if (e.code === 'KeyR' && !e.repeat && ['juego', 'pausa', 'fin'].includes(pantalla)) { pausar(false); otraVez(); return; }
-  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (pantalla === 'fin') titulo(); else pausa(pantalla === 'juego'); return; }
+  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (pantalla === 'tabla') cerrarTabla(); else if (pantalla === 'fin') titulo(); else pausa(pantalla === 'juego'); return; }
   if (pantalla !== 'juego') return;
   tactil = false;
   if (MAPA[e.code]) { teclas.add(e.code); e.preventDefault(); }
@@ -186,7 +228,10 @@ function fotograma(ms) {
     resto -= DT;
     if (pantalla === 'titulo') { g.paso++; continue; }
     const listo = pideEsprint > 0;
-    avanzar(g, { ...inp, esprint: listo, salta: listo && datos.giro });
+    const paso = afinar({ ...inp, esprint: listo, salta: listo && datos.giro });
+    if (reanuda) g.antes = true;
+    if (g.fase !== 'fin' && op.tipo === 'diario' && !g.ayuda) grabar(cinta, paso, reanuda);
+    reanuda = false; avanzar(g, paso);
     if (listo && (g.jug.esprint > 0 || g.fase === 'giro' || g.fase === 'esperaFinal')) pideEsprint = g.jug.esprint > 0 ? 0 : pideEsprint;
     for (const s of g.sucesos.splice(0)) reaccionar(s);
   }
@@ -207,7 +252,9 @@ clic('b-jugar', () => jugarLibre()); clic('b-extra', () => jugarLibre('extra'));
 clic('b-diario', () => empezar({ tipo: 'diario', modo: 'normal', semilla: hoy() }));
 clic('b-reto', () => empezar({ tipo: 'reto', modo: reto.modo, semilla: reto.semilla, meta: reto.meta }));
 clic('b-otra', otraVez); clic('b-menu', titulo); clic('b-enlace', copiarReto); clic('b-poster', guardarPoster);
-clic('b-continuar', () => { continuar(g); g.antes = true; tFin = 0; limpiarFx(); mostrar('juego'); musicar(); });
+clic('b-continuar', () => { continuar(g); reanuda = true; tFin = 0; limpiarFx(); mostrar('juego'); musicar(); });
+clic('b-tabla', () => verTabla('titulo')); clic('b-publicar', () => verTabla('fin')); clic('b-cerrar', cerrarTabla); clic('b-borrar', borrarMarca);
+$('tabla-form').addEventListener('submit', (e) => { e.preventDefault(); publicar(); });
 clic('b-seguir', () => pausa(false)); clic('b-reiniciar', () => { pausar(false); otraVez(); }); clic('b-salir', () => { pausar(false); titulo(); });
 $('b-pausa').addEventListener('click', () => pausa(true));
 for (const b of document.querySelectorAll('.b-sonido')) b.addEventListener('click', () => { encender(); mudo(); });

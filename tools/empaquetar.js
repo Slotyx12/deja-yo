@@ -4,7 +4,7 @@ const P = new URL('../public/', import.meta.url), lee = (f) => readFile(new URL(
 let html = await lee('index.html'), css = await lee('estilo.css');
 for (const f of ['bagel', 'figtree-500', 'figtree-800']) css = css.replace(`fuentes/${f}.woff2`, `data:font/woff2;base64,${(await readFile(new URL(`fuentes/${f}.woff2`, P))).toString('base64')}`);
 const modulos = [], exporta = {};
-for (const m of ['sim', 'marca', 'dibujo', 'audio', 'main']) {
+for (const m of ['sim', 'cinta', 'tabla', 'marca', 'dibujo', 'audio', 'main']) {
   const js = await lee(`src/${m}.js`), nombres = [...js.matchAll(/^export (?:async )?(?:const|let|function) (\w+)/gm)].map((x) => x[1]);
   exporta[m] = nombres;
   for (const [, lista, de] of js.matchAll(/^import \{(.+?)\} from '\.\/(\w+)\.js';$/gm)) for (const n of lista.split(',').map((x) => x.trim())) if (!exporta[de]?.includes(n)) throw new Error(`${m}.js pide ${n}, que ${de}.js no exporta en su propia línea`);

@@ -30,6 +30,15 @@ Importa el repositorio en <https://vercel.com/new> y pulsa *Deploy*. `vercel.jso
 - `public/src/marca.js`: nombre y logotipo de la empresa.
 - `npm test` prueba las reglas; `node tools/equilibrio.js` mide la dificultad con jugadores automáticos; `npm run offline` regenera la versión de un solo archivo.
 
-Los récords se guardan solo en el navegador de cada persona. No hay servidor, cuentas ni analítica.
+Los récords se guardan solo en el navegador de cada persona. No hay cuentas ni analítica.
+
+## Clasificación del «Lunes del día»
+
+Publicar la marca es voluntario. El navegador envía los movimientos y el servidor repite la partida con las mismas reglas para contar los puntos. Se guardan el apodo, los puntos y un código al azar del navegador, y se borran a los 7 días.
+
+- `api/clasificacion.js` es la función de Vercel; la lógica está en `servidor/` y la cinta de movimientos en `public/src/cinta.js`.
+- **Conectar la base de datos:** en el proyecto de Vercel, *Storage*, crea una base de datos Upstash Redis y conéctala. Se leen `KV_REST_API_URL` y `KV_REST_API_TOKEN` (o `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`). Después hay que volver a desplegar. Sin base de datos, el juego oculta la clasificación.
+- **Quitar un apodo:** en el explorador de datos de Upstash, abre `dy:dAAAAMMDD:n` y borra su línea. Esa marca deja de verse.
+- En local, `npm start` usa una clasificación en memoria que se vacía al parar.
 
 Tipografías: Bagel Fat One y Figtree, con licencia SIL Open Font (en `public/fuentes/`).

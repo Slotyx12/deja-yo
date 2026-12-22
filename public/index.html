@@ -32,7 +32,7 @@
       </div>
       <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> para moverte, <kbd>Espacio</kbd> para esprintar<br><kbd>Esc</kbd> pausa, <kbd>R</kbd> reinicia, <kbd>M</kbd> silencia</p>
     </div>
-    <footer><button type="button" class="b-sonido plano"><span></span></button><b id="record"></b><span id="aviso"></span></footer>
+    <footer><button type="button" class="b-sonido plano"><span></span></button><button id="b-tabla" type="button" class="plano" hidden>Clasificación de hoy</button><b id="record"></b><span id="aviso"></span></footer>
   </section>
 
   <section data-pantalla="pausa" class="velo" hidden>
@@ -57,6 +57,7 @@
         <dl id="fin-datos"></dl>
         <div class="botones">
           <button id="b-otra" type="button" class="principal">Otra vez</button>
+          <button id="b-publicar" type="button" hidden>Publicar mi marca</button>
           <button id="b-continuar" type="button"></button>
           <button id="b-enlace" type="button">Retar a alguien</button>
           <button id="b-poster" type="button">Guardar póster</button>
@@ -64,6 +65,29 @@
         </div>
       </div>
       <img id="fin-poster" alt="Póster con el recorrido de cada hora de tu partida">
+    </div>
+  </section>
+
+  <section data-pantalla="tabla" class="velo" hidden>
+    <div class="panel ancho">
+      <div class="texto">
+        <h2>Lunes del <span id="tabla-dia"></span></h2>
+        <ol id="tabla-lista"></ol>
+        <p id="tabla-vacia">Aún no ha fichado nadie. Puedes ser el primero.</p>
+      </div>
+      <div class="lado">
+        <form id="tabla-form">
+          <label for="apodo">Tu apodo</label>
+          <input id="apodo" type="text" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false">
+          <p>Lo verá cualquiera con el enlace: no uses tu nombre completo. Se guardan el apodo, los puntos y un código al azar de este navegador. Se borran a los 7 días.</p>
+          <button id="b-enviar" type="submit" class="principal"></button>
+        </form>
+        <p id="tabla-aviso" role="status"></p>
+        <div class="botones">
+          <button id="b-cerrar" type="button">Volver</button>
+          <button id="b-borrar" type="button">Borrar mis marcas</button>
+        </div>
+      </div>
     </div>
   </section>
 </main>
