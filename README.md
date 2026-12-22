@@ -15,6 +15,8 @@ Un arcade de oficina en el que tu peor compañero eres tú hace una hora. Partid
 
 Recoge todo lo de cada hora antes de que se agote el tiempo. Tus recorridos anteriores se repiten: no te toques. El reloj no corre hasta que te mueves.
 
+La oficina tiene muebles, distintos según la partida, y desde las 11:00 cada hora trae una sorpresa: suelo mojado, corriente, prisas para comer, siesta, apagón y el jefe de paseo. Si sigues una partida perdida con cafés de más, no cuenta para récords ni para retos.
+
 ## Publicar en Vercel
 
 Importa el repositorio en <https://vercel.com/new> y pulsa *Deploy*. `vercel.json` ya indica que se sirve la carpeta `public/`, sin compilación.

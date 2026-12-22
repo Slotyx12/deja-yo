@@ -8,7 +8,26 @@ export const AJUSTES = {
   radioChoque: 30, radioRoce: 60, radioCoger: 44, radioReunir: 46,
   inmuneInicio: 0.9, donutDur: 6,
   multMax: 4, vidas: 3,
+  radioCuerpo: 18, resbala: 1.6,
+  jefeVel: 150, jefeRadio: 48, jefeCharla: 0.9, jefeDescanso: 2.5,
 };
+// Qué pasa a cada hora, además de lo de siempre. Las dos primeras enseñan a jugar.
+export const SORPRESAS = [null, null,
+  { id: 'mojado', nombre: 'Suelo recién fregado', pista: 'En los charcos resbalas.' },
+  { id: 'corriente', nombre: 'Han abierto la ventana', pista: 'Los papeles se mueven con la corriente.' },
+  { id: 'prisa', nombre: 'Hora de comer', pista: 'Con hambre, tus otros yoes van más deprisa.' },
+  { id: 'siesta', nombre: 'La siesta', pista: 'Tus otros yoes van a medio gas. Aprovecha.' },
+  { id: 'apagon', nombre: 'Se va la luz', pista: 'Mira bien dónde está todo: al moverte, se apaga.' },
+  { id: 'jefe', nombre: 'El jefe da una vuelta', pista: 'Si te pilla, te entretiene. Esprintar te salva.' },
+];
+const RITMO = { prisa: 1.2, siesta: 0.6 };
+// Distribuciones de la oficina: centro de cada mueble y tramo que recorre el jefe por el pasillo.
+const PLANOS = [
+  { m: [[320, 300], [960, 300], [320, 500], [960, 500]], jefe: [110, 1170] },
+  { m: [[250, 397], [640, 285], [640, 515], [1030, 397]], jefe: [350, 930] },
+  { m: [[250, 290], [800, 290], [480, 508], [1030, 508]], jefe: [110, 1170] },
+  { m: [[640, 290], [260, 505], [1020, 505]], jefe: [110, 1170] },
+];
 export const HORAS = [
   { h: '9:00', objeto: 'cafe', varios: 'cafés', titulo: 'Sin café no hay persona' },
   { h: '10:00', objeto: 'correo', varios: 'correos', titulo: 'Esta reunión podía ser un correo' },
@@ -35,17 +54,28 @@ export function azar(texto) {
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function crearMapa(semilla, extra) {
+const dentro = (m, p, margen) => Math.abs(p.x - m.x) < m.w / 2 + margen && Math.abs(p.y - m.y) < m.h / 2 + margen;
+
+function crearSala(semilla) {
+  const r = azar(`sala-${semilla}`), plano = PLANOS[Math.floor(r() * PLANOS.length)], giro = Math.floor(r() * 3);
+  const muebles = plano.m.map(([x, y], i) => ({ x, y, w: 134, h: 50, tipo: (i + giro) % 3 }));
+  const charcos = Array.from({ length: 4 }, (_, i) => ({ x: 210 + i * 285 + (r() - 0.5) * 90, y: 270 + r() * 250, rx: 105 + r() * 35, ry: 58 + r() * 18 }));
+  return { muebles, charcos, jefe: plano.jefe };
+}
+
+function crearMapa(semilla, extra, muebles) {
   const r = azar(semilla);
   return HORAS.map((_, v) => {
     const puntos = [];
     const poner = (mx, my, sep) => {
       let p;
       for (let i = 0; i < 400; i++) {
-        p = {
-          x: SALA.x0 + mx + r() * (SALA.x1 - SALA.x0 - 2 * mx),
-          y: SALA.y0 + my + r() * (SALA.y1 - SALA.y0 - 2 * my),
-        };
+        do {
+          p = {
+            x: SALA.x0 + mx + r() * (SALA.x1 - SALA.x0 - 2 * mx),
+            y: SALA.y0 + my + r() * (SALA.y1 - SALA.y0 - 2 * my),
+          };
+        } while (muebles.some((m) => dentro(m, p, 50)));
         if (puntos.every((q) => dist(p, q) > sep - i * 0.2)) break;
       }
       return p;
@@ -64,17 +94,17 @@ export function vaiven(i, n) {
 }
 
 export function crearPartida({ semilla, modo = 'normal' }) {
-  const extra = modo === 'extra' ? 1 : 0;
+  const extra = modo === 'extra' ? 1 : 0, sala = crearSala(semilla);
   const g = {
-    semilla: String(semilla), modo,
-    mapa: crearMapa(semilla, extra),
+    semilla: String(semilla), modo, ...sala,
+    mapa: crearMapa(semilla, extra, sala.muebles),
     vuelta: 0, fase: 'espera', tFase: 0, t: 0, paso: 0,
     vidas: extra ? 1 : AJUSTES.vidas,
     puntos: 0, mult: 1,
-    jug: { x: 640, y: 400, vx: 0, vy: 0, mira: 1, esprint: 0, recarga: 0, inmune: 0 },
+    jug: { x: 640, y: 400, vx: 0, vy: 0, mira: 1, esprint: 0, recarga: 0, inmune: 0, parado: 0 },
     ecos: [], rec: null, objetos: [], donut: null, limite: 0,
     reunidos: 0, estela: [], antes: false, exigeNueva: true,
-    datos: { roces: 0, atravesados: 0, donuts: 0, choques: 0, mejorMult: 1, tiempo: 0 },
+    datos: { roces: 0, atravesados: 0, donuts: 0, choques: 0, jefe: 0, mejorMult: 1, tiempo: 0 },
     fin: null, sucesos: [], copia: null,
   };
   prepararVuelta(g, true);
@@ -85,9 +115,12 @@ function prepararVuelta(g, nueva) {
   const m = g.mapa[g.vuelta];
   g.objetos = m.puntos.map((p) => ({ ...p, cogido: false }));
   g.donut = m.donut && { ...m.donut, cogido: false };
-  g.limite = Math.max(7, LIMITE[g.vuelta] - (g.modo === 'extra' ? 2 : 0));
+  g.limite = Math.max(7, LIMITE[g.vuelta] - (g.modo === 'extra' ? 1 : 0));
   if (nueva) g.copia = { x: g.jug.x, y: g.jug.y, puntos: g.puntos, roces: g.datos.roces, atr: g.datos.atravesados, donuts: g.datos.donuts };
-  Object.assign(g.jug, { x: g.copia.x, y: g.copia.y, vx: 0, vy: 0, esprint: 0, recarga: 0, inmune: 0 });
+  Object.assign(g.jug, { x: g.copia.x, y: g.copia.y, vx: 0, vy: 0, esprint: 0, recarga: 0, inmune: 0, parado: 0 });
+  g.descansoJefe = 0;
+  // El jefe entra por el lado contrario al tuyo.
+  g.tJefe = g.copia.x < 640 ? (g.jefe[1] - g.jefe[0]) / AJUSTES.jefeVel : 0;
   g.rec = { x: [], y: [], e: [] };
   for (const e of g.ecos) e.roce = 0;
   g.t = 0; g.paso = 0;
@@ -97,10 +130,19 @@ function prepararVuelta(g, nueva) {
 
 function fase(g, f) { g.fase = f; g.tFase = 0; g.sucesos.push({ tipo: 'fase', fase: f }); }
 
+// La sorpresa solo vale dentro de su hora, no en la salida.
+export const sorpresa = (g) => (['espera', 'juego', 'golpe', 'rebobina', 'hecha'].includes(g.fase) && SORPRESAS[g.vuelta]?.id) || '';
+export const pasoEco = (g, paso = g.paso) => Math.round(Math.max(0, paso) * (RITMO[sorpresa(g)] ?? 1));
+export function posJefe(g, t = g.tJefe) {
+  const [a, b] = g.jefe, largo = b - a, d = (t * AJUSTES.jefeVel) % (2 * largo);
+  return { x: d < largo ? a + d : b - (d - largo), y: 400, mira: d < largo ? 1 : -1 };
+}
+export const enCharco = (g, p) => g.charcos.some((c) => ((p.x - c.x) / c.rx) ** 2 + ((p.y - c.y) / c.ry) ** 2 < 1);
+
 export function posEco(g, e, paso = g.paso) {
   const n = e.x.length;
   const enFinal = g.fase === 'giro' || g.fase === 'final' || g.fase === 'esperaFinal';
-  const i = vaiven(Math.max(0, paso) + (enFinal ? n - 1 : 0), n);
+  const i = vaiven(pasoEco(g, paso) + (enFinal ? n - 1 : 0), n);
   return { x: e.x[i], y: e.y[i], e: e.e[i] };
 }
 
@@ -111,6 +153,7 @@ function mover(g, inp, factor = 1) {
   if (m > 1) { x /= m; y /= m; }
   j.recarga = Math.max(0, j.recarga - DT);
   j.inmune = Math.max(0, j.inmune - DT);
+  if (j.parado > 0) { j.parado -= DT; j.vx = j.vy = 0; return; }
   if (inp.esprint && j.recarga <= 0 && j.esprint <= 0) {
     let dx = x, dy = y;
     if (m < 0.1) { const v = Math.hypot(j.vx, j.vy); dx = v > 20 ? j.vx / v : j.mira; dy = v > 20 ? j.vy / v : 0; }
@@ -122,13 +165,18 @@ function mover(g, inp, factor = 1) {
   }
   if (j.esprint > 0) j.esprint -= DT;
   else {
-    const k = 1 - Math.exp(-A.reaccion * DT);
+    const k = 1 - Math.exp(-(sorpresa(g) === 'mojado' && enCharco(g, j) ? A.resbala : A.reaccion) * DT);
     j.vx += (x * A.velocidad * factor - j.vx) * k;
     j.vy += (y * A.velocidad * factor - j.vy) * k;
   }
   if (Math.abs(j.vx) > 15) j.mira = Math.sign(j.vx);
   j.x = Math.min(SALA.x1, Math.max(SALA.x0, j.x + j.vx * DT));
   j.y = Math.min(SALA.y1, Math.max(SALA.y0, j.y + j.vy * DT));
+  for (const s of g.muebles) {
+    const dx = j.x - s.x, dy = j.y - s.y, px = s.w / 2 + A.radioCuerpo - Math.abs(dx), py = s.h / 2 + A.radioCuerpo - Math.abs(dy);
+    if (px <= 0 || py <= 0) continue;
+    if (px < py) { j.x += Math.sign(dx || 1) * px; j.vx = 0; } else { j.y += Math.sign(dy || 1) * py; j.vy = 0; }
+  }
 }
 
 function subirMult(g) {
@@ -173,6 +221,9 @@ export function avanzar(g, inp) {
       mover(g, inp);
       g.rec.x.push(j.x); g.rec.y.push(j.y); g.rec.e.push(j.esprint > 0 ? 1 : 0);
       g.paso++; g.t += DT; g.datos.tiempo += DT;
+      if (sorpresa(g) === 'corriente') g.objetos.forEach((o, i) => {
+        o.x = Math.min(SALA.x1 - 20, Math.max(SALA.x0 + 20, g.mapa[g.vuelta].puntos[i].x + Math.sin(g.t * 1.7 + i) * 62 - Math.sin(i) * 62));
+      });
       for (const o of g.objetos) {
         if (o.cogido || dist(o, j) > A.radioCoger) continue;
         o.cogido = true;
@@ -191,6 +242,13 @@ export function avanzar(g, inp) {
         g.ecos.push({ ...g.rec, vuelta: g.vuelta, roce: 0, reunido: false });
         fase(g, 'hecha');
         break;
+      }
+      g.descansoJefe = Math.max(0, g.descansoJefe - DT);
+      if (j.parado <= 0) g.tJefe += DT;
+      if (sorpresa(g) === 'jefe' && !g.descansoJefe && j.inmune <= 0 && dist(posJefe(g), j) < A.jefeRadio) {
+        // Entretiene, pero no hace daño: mientras habla nadie te toca.
+        j.parado = A.jefeCharla; j.inmune = A.jefeCharla + 0.6; g.descansoJefe = A.jefeCharla + A.jefeDescanso; g.datos.jefe++;
+        g.sucesos.push({ tipo: 'jefe', x: j.x, y: j.y });
       }
       for (const e of g.ecos) {
         e.roce = Math.max(0, e.roce - DT);

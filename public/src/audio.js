@@ -70,6 +70,7 @@ export const son = new Proxy({
   vuelta() { [72, 79, 84].forEach((m, i) => tono({ f: hz(m), d: 0.3, v: 0.2, t: ctx.currentTime + i * 0.07 })); },
   choque() { tono({ f: 190, a: 48, d: 0.4, v: 0.5, tipo: 'sawtooth' }); soplo({ d: 0.25, v: 0.6, f: 900, a: 200 }); tono({ f: 520, a: 210, d: 0.35, v: 0.2, t: ctx.currentTime + 0.12 }); },
   rebobina() { tono({ f: 180, a: 1500, d: 0.6, v: 0.13, tipo: 'sawtooth' }); soplo({ d: 0.6, v: 0.25, f: 600, a: 4500, q: 4 }); },
+  jefe() { [0, 0.13, 0.26, 0.45].forEach((d, i) => tono({ f: [150, 175, 140, 120][i], a: [130, 160, 125, 95][i], d: 0.11, v: 0.32, tipo: 'sawtooth', t: ctx.currentTime + d })); },
   arranca() { tono({ f: 420, a: 640, d: 0.08, v: 0.14 }); },
   prisa() { tono({ f: 990, d: 0.07, v: 0.13, tipo: 'square' }); },
   apagon() { tono({ f: 300, a: 38, d: 1.1, v: 0.35, tipo: 'sawtooth' }); },

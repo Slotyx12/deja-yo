@@ -134,7 +134,26 @@ const AJUSTES = {
   radioChoque: 30, radioRoce: 60, radioCoger: 44, radioReunir: 46,
   inmuneInicio: 0.9, donutDur: 6,
   multMax: 4, vidas: 3,
+  radioCuerpo: 18, resbala: 1.6,
+  jefeVel: 150, jefeRadio: 48, jefeCharla: 0.9, jefeDescanso: 2.5,
 };
+// Qué pasa a cada hora, además de lo de siempre. Las dos primeras enseñan a jugar.
+const SORPRESAS = [null, null,
+  { id: 'mojado', nombre: 'Suelo recién fregado', pista: 'En los charcos resbalas.' },
+  { id: 'corriente', nombre: 'Han abierto la ventana', pista: 'Los papeles se mueven con la corriente.' },
+  { id: 'prisa', nombre: 'Hora de comer', pista: 'Con hambre, tus otros yoes van más deprisa.' },
+  { id: 'siesta', nombre: 'La siesta', pista: 'Tus otros yoes van a medio gas. Aprovecha.' },
+  { id: 'apagon', nombre: 'Se va la luz', pista: 'Mira bien dónde está todo: al moverte, se apaga.' },
+  { id: 'jefe', nombre: 'El jefe da una vuelta', pista: 'Si te pilla, te entretiene. Esprintar te salva.' },
+];
+const RITMO = { prisa: 1.2, siesta: 0.6 };
+// Distribuciones de la oficina: centro de cada mueble y tramo que recorre el jefe por el pasillo.
+const PLANOS = [
+  { m: [[320, 300], [960, 300], [320, 500], [960, 500]], jefe: [110, 1170] },
+  { m: [[250, 397], [640, 285], [640, 515], [1030, 397]], jefe: [350, 930] },
+  { m: [[250, 290], [800, 290], [480, 508], [1030, 508]], jefe: [110, 1170] },
+  { m: [[640, 290], [260, 505], [1020, 505]], jefe: [110, 1170] },
+];
 const HORAS = [
   { h: '9:00', objeto: 'cafe', varios: 'cafés', titulo: 'Sin café no hay persona' },
   { h: '10:00', objeto: 'correo', varios: 'correos', titulo: 'Esta reunión podía ser un correo' },
@@ -161,17 +180,28 @@ function azar(texto) {
 
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-function crearMapa(semilla, extra) {
+const dentro = (m, p, margen) => Math.abs(p.x - m.x) < m.w / 2 + margen && Math.abs(p.y - m.y) < m.h / 2 + margen;
+
+function crearSala(semilla) {
+  const r = azar(`sala-${semilla}`), plano = PLANOS[Math.floor(r() * PLANOS.length)], giro = Math.floor(r() * 3);
+  const muebles = plano.m.map(([x, y], i) => ({ x, y, w: 134, h: 50, tipo: (i + giro) % 3 }));
+  const charcos = Array.from({ length: 4 }, (_, i) => ({ x: 210 + i * 285 + (r() - 0.5) * 90, y: 270 + r() * 250, rx: 105 + r() * 35, ry: 58 + r() * 18 }));
+  return { muebles, charcos, jefe: plano.jefe };
+}
+
+function crearMapa(semilla, extra, muebles) {
   const r = azar(semilla);
   return HORAS.map((_, v) => {
     const puntos = [];
     const poner = (mx, my, sep) => {
       let p;
       for (let i = 0; i < 400; i++) {
-        p = {
-          x: SALA.x0 + mx + r() * (SALA.x1 - SALA.x0 - 2 * mx),
-          y: SALA.y0 + my + r() * (SALA.y1 - SALA.y0 - 2 * my),
-        };
+        do {
+          p = {
+            x: SALA.x0 + mx + r() * (SALA.x1 - SALA.x0 - 2 * mx),
+            y: SALA.y0 + my + r() * (SALA.y1 - SALA.y0 - 2 * my),
+          };
+        } while (muebles.some((m) => dentro(m, p, 50)));
         if (puntos.every((q) => dist(p, q) > sep - i * 0.2)) break;
       }
       return p;
@@ -190,17 +220,17 @@ function vaiven(i, n) {
 }
 
 function crearPartida({ semilla, modo = 'normal' }) {
-  const extra = modo === 'extra' ? 1 : 0;
+  const extra = modo === 'extra' ? 1 : 0, sala = crearSala(semilla);
   const g = {
-    semilla: String(semilla), modo,
-    mapa: crearMapa(semilla, extra),
+    semilla: String(semilla), modo, ...sala,
+    mapa: crearMapa(semilla, extra, sala.muebles),
     vuelta: 0, fase: 'espera', tFase: 0, t: 0, paso: 0,
     vidas: extra ? 1 : AJUSTES.vidas,
     puntos: 0, mult: 1,
-    jug: { x: 640, y: 400, vx: 0, vy: 0, mira: 1, esprint: 0, recarga: 0, inmune: 0 },
+    jug: { x: 640, y: 400, vx: 0, vy: 0, mira: 1, esprint: 0, recarga: 0, inmune: 0, parado: 0 },
     ecos: [], rec: null, objetos: [], donut: null, limite: 0,
     reunidos: 0, estela: [], antes: false, exigeNueva: true,
-    datos: { roces: 0, atravesados: 0, donuts: 0, choques: 0, mejorMult: 1, tiempo: 0 },
+    datos: { roces: 0, atravesados: 0, donuts: 0, choques: 0, jefe: 0, mejorMult: 1, tiempo: 0 },
     fin: null, sucesos: [], copia: null,
   };
   prepararVuelta(g, true);
@@ -211,9 +241,12 @@ function prepararVuelta(g, nueva) {
   const m = g.mapa[g.vuelta];
   g.objetos = m.puntos.map((p) => ({ ...p, cogido: false }));
   g.donut = m.donut && { ...m.donut, cogido: false };
-  g.limite = Math.max(7, LIMITE[g.vuelta] - (g.modo === 'extra' ? 2 : 0));
+  g.limite = Math.max(7, LIMITE[g.vuelta] - (g.modo === 'extra' ? 1 : 0));
   if (nueva) g.copia = { x: g.jug.x, y: g.jug.y, puntos: g.puntos, roces: g.datos.roces, atr: g.datos.atravesados, donuts: g.datos.donuts };
-  Object.assign(g.jug, { x: g.copia.x, y: g.copia.y, vx: 0, vy: 0, esprint: 0, recarga: 0, inmune: 0 });
+  Object.assign(g.jug, { x: g.copia.x, y: g.copia.y, vx: 0, vy: 0, esprint: 0, recarga: 0, inmune: 0, parado: 0 });
+  g.descansoJefe = 0;
+  // El jefe entra por el lado contrario al tuyo.
+  g.tJefe = g.copia.x < 640 ? (g.jefe[1] - g.jefe[0]) / AJUSTES.jefeVel : 0;
   g.rec = { x: [], y: [], e: [] };
   for (const e of g.ecos) e.roce = 0;
   g.t = 0; g.paso = 0;
@@ -223,10 +256,19 @@ function prepararVuelta(g, nueva) {
 
 function fase(g, f) { g.fase = f; g.tFase = 0; g.sucesos.push({ tipo: 'fase', fase: f }); }
 
+// La sorpresa solo vale dentro de su hora, no en la salida.
+const sorpresa = (g) => (['espera', 'juego', 'golpe', 'rebobina', 'hecha'].includes(g.fase) && SORPRESAS[g.vuelta]?.id) || '';
+const pasoEco = (g, paso = g.paso) => Math.round(Math.max(0, paso) * (RITMO[sorpresa(g)] ?? 1));
+function posJefe(g, t = g.tJefe) {
+  const [a, b] = g.jefe, largo = b - a, d = (t * AJUSTES.jefeVel) % (2 * largo);
+  return { x: d < largo ? a + d : b - (d - largo), y: 400, mira: d < largo ? 1 : -1 };
+}
+const enCharco = (g, p) => g.charcos.some((c) => ((p.x - c.x) / c.rx) ** 2 + ((p.y - c.y) / c.ry) ** 2 < 1);
+
 function posEco(g, e, paso = g.paso) {
   const n = e.x.length;
   const enFinal = g.fase === 'giro' || g.fase === 'final' || g.fase === 'esperaFinal';
-  const i = vaiven(Math.max(0, paso) + (enFinal ? n - 1 : 0), n);
+  const i = vaiven(pasoEco(g, paso) + (enFinal ? n - 1 : 0), n);
   return { x: e.x[i], y: e.y[i], e: e.e[i] };
 }
 
@@ -237,6 +279,7 @@ function mover(g, inp, factor = 1) {
   if (m > 1) { x /= m; y /= m; }
   j.recarga = Math.max(0, j.recarga - DT);
   j.inmune = Math.max(0, j.inmune - DT);
+  if (j.parado > 0) { j.parado -= DT; j.vx = j.vy = 0; return; }
   if (inp.esprint && j.recarga <= 0 && j.esprint <= 0) {
     let dx = x, dy = y;
     if (m < 0.1) { const v = Math.hypot(j.vx, j.vy); dx = v > 20 ? j.vx / v : j.mira; dy = v > 20 ? j.vy / v : 0; }
@@ -248,13 +291,18 @@ function mover(g, inp, factor = 1) {
   }
   if (j.esprint > 0) j.esprint -= DT;
   else {
-    const k = 1 - Math.exp(-A.reaccion * DT);
+    const k = 1 - Math.exp(-(sorpresa(g) === 'mojado' && enCharco(g, j) ? A.resbala : A.reaccion) * DT);
     j.vx += (x * A.velocidad * factor - j.vx) * k;
     j.vy += (y * A.velocidad * factor - j.vy) * k;
   }
   if (Math.abs(j.vx) > 15) j.mira = Math.sign(j.vx);
   j.x = Math.min(SALA.x1, Math.max(SALA.x0, j.x + j.vx * DT));
   j.y = Math.min(SALA.y1, Math.max(SALA.y0, j.y + j.vy * DT));
+  for (const s of g.muebles) {
+    const dx = j.x - s.x, dy = j.y - s.y, px = s.w / 2 + A.radioCuerpo - Math.abs(dx), py = s.h / 2 + A.radioCuerpo - Math.abs(dy);
+    if (px <= 0 || py <= 0) continue;
+    if (px < py) { j.x += Math.sign(dx || 1) * px; j.vx = 0; } else { j.y += Math.sign(dy || 1) * py; j.vy = 0; }
+  }
 }
 
 function subirMult(g) {
@@ -299,6 +347,9 @@ function avanzar(g, inp) {
       mover(g, inp);
       g.rec.x.push(j.x); g.rec.y.push(j.y); g.rec.e.push(j.esprint > 0 ? 1 : 0);
       g.paso++; g.t += DT; g.datos.tiempo += DT;
+      if (sorpresa(g) === 'corriente') g.objetos.forEach((o, i) => {
+        o.x = Math.min(SALA.x1 - 20, Math.max(SALA.x0 + 20, g.mapa[g.vuelta].puntos[i].x + Math.sin(g.t * 1.7 + i) * 62 - Math.sin(i) * 62));
+      });
       for (const o of g.objetos) {
         if (o.cogido || dist(o, j) > A.radioCoger) continue;
         o.cogido = true;
@@ -317,6 +368,13 @@ function avanzar(g, inp) {
         g.ecos.push({ ...g.rec, vuelta: g.vuelta, roce: 0, reunido: false });
         fase(g, 'hecha');
         break;
+      }
+      g.descansoJefe = Math.max(0, g.descansoJefe - DT);
+      if (j.parado <= 0) g.tJefe += DT;
+      if (sorpresa(g) === 'jefe' && !g.descansoJefe && j.inmune <= 0 && dist(posJefe(g), j) < A.jefeRadio) {
+        // Entretiene, pero no hace daño: mientras habla nadie te toca.
+        j.parado = A.jefeCharla; j.inmune = A.jefeCharla + 0.6; g.descansoJefe = A.jefeCharla + A.jefeDescanso; g.datos.jefe++;
+        g.sucesos.push({ tipo: 'jefe', x: j.x, y: j.y });
       }
       for (const e of g.ecos) {
         e.roce = Math.max(0, e.roce - DT);
@@ -407,7 +465,7 @@ function continuar(g) {
   fase(g, 'esperaFinal');
 }
 
-return { DT, SALA, AJUSTES, HORAS, azar, vaiven, crearPartida, posEco, limiteFinal, avanzar, nota, continuar };
+return { DT, SALA, AJUSTES, SORPRESAS, HORAS, azar, vaiven, crearPartida, sorpresa, pasoEco, posJefe, enCharco, posEco, limiteFinal, avanzar, nota, continuar };
 })();
 const marca = (() => {
 // Todo lo que nombra a la empresa está aquí.
@@ -422,7 +480,7 @@ return { MARCA };
 })();
 const dibujo = (() => {
 // Todo lo que se ve dentro del lienzo: sala, personajes, objetos y efectos.
-const { AJUSTES, HORAS, SALA, posEco, vaiven } = sim;
+const { AJUSTES, HORAS, SALA, SORPRESAS, pasoEco, posEco, posJefe, sorpresa, vaiven } = sim;
 const { MARCA } = marca;
 
 const W = 1280;
@@ -518,6 +576,7 @@ const icono = (c, n, x, y, s = 1, giro = 0) => {
 const ROPA = {
   yo: { piel: '#f7c59a', pelo: '#40281f', chaleco: C.amarillo, banda: '#ffffff', pierna: '#27404c' },
   eco: { piel: '#ffb7a4', pelo: '#7d1f2c', chaleco: C.coral, banda: '#ffd3c9', pierna: '#7d1f2c' },
+  jefe: { piel: '#f0b48c', pelo: '#aab4bb', chaleco: '#3b4a66', banda: '#3b4a66', pierna: '#232d40' },
 };
 function persona(c, x, y, o = {}) {
   const { ropa = 'yo', fase = 0, anda = 0, mira = 1, hora = '', objeto, cara = 'normal', alfa = 1, escala = 1, salto = 0, mirax = 0, miray = 0 } = o;
@@ -541,6 +600,7 @@ function persona(c, x, y, o = {}) {
   c.fillStyle = k.banda; c.fillRect(-15.5, 2, 31, 5);
   if (hora) { c.fillStyle = TINTA; c.font = `12px ${TITULO}`; c.textAlign = 'center'; c.fillText(hora, 0, -1); }
   else { c.beginPath(); c.moveTo(-6, -14); c.lineTo(0, -5); c.lineTo(6, -14); c.lineWidth = 2.5; c.stroke(); }
+  if (ropa === 'jefe') { c.beginPath(); c.moveTo(-3, -13); c.lineTo(3, -13); c.lineTo(5, 5); c.lineTo(0, 10); c.lineTo(-5, 5); c.closePath(); relleno(c, C.coral, 2); }
   // cabeza
   c.save(); c.scale(mira < 0 ? -1 : 1, 1);
   elipse(c, 0, -32, 19, 18); relleno(c, k.piel);
@@ -609,6 +669,43 @@ function sala(hora, esc) {
   return (salas[clave] = lienzo);
 }
 
+/* ---------- Muebles y sorpresas de cada hora ---------- */
+
+function mueble(c, m) {
+  const x = m.x - m.w / 2, y = m.y - 20;
+  c.strokeStyle = TINTA; c.fillStyle = 'rgba(8,18,26,.28)'; caja(c, x - 4, y + 48, m.w + 8, 18, 9); c.fill();
+  caja(c, x + 2, y + 26, m.w - 4, 33, 6); relleno(c, m.tipo === 2 ? '#8fa3ad' : '#b9743c');
+  if (m.tipo === 2) { for (const k of [1, 2]) { c.beginPath(); c.moveTo(x + k * m.w / 3, y + 34); c.lineTo(x + k * m.w / 3, y + 58); c.stroke(); } for (const k of [0, 1, 2]) { caja(c, x + (k + 0.5) * m.w / 3 - 7, y + 43, 14, 5, 2); c.fillStyle = TINTA; c.fill(); } }
+  caja(c, x, y - 4, m.w, 37, 8); relleno(c, m.tipo === 2 ? '#c3d0d6' : '#e6a562');
+  if (m.tipo === 0) { // ordenador
+    caja(c, m.x + 14, y + 6, 40, 13, 3); relleno(c, '#f4efe2', 2.5);
+    caja(c, m.x - 46, y - 33, 52, 38, 5); relleno(c, '#22343c'); caja(c, m.x - 41, y - 28, 42, 26, 3); c.fillStyle = '#7fd8e0'; c.fill();
+    c.fillStyle = '#fff'; c.fillRect(m.x - 36, y - 22, 22, 3); c.fillRect(m.x - 36, y - 15, 30, 3); c.fillRect(m.x - 26, y + 5, 12, 6);
+  } else if (m.tipo === 1) { // papeleo
+    for (let i = 0; i < 4; i++) { caja(c, m.x - 50 + (i % 2) * 4, y + 8 - i * 6, 44, 15, 3); relleno(c, i % 2 ? '#cfe6ea' : '#fff', 2.5); }
+    caja(c, m.x + 20, y - 8, 20, 22, 4); relleno(c, C.coral, 2.5); c.beginPath(); for (const d of [-4, 1, 6]) { c.moveTo(m.x + 29 + d, y - 8); c.lineTo(m.x + 29 + d * 1.6, y - 20); } c.stroke();
+  } else { c.save(); c.translate(m.x - 28, y - 6); ICONOS.planta(c); c.restore(); caja(c, m.x + 14, y + 2, 34, 18, 4); relleno(c, C.amarillo, 2.5); }
+}
+function charcos(c, g, reloj) {
+  for (const [i, h] of g.charcos.entries()) {
+    elipse(c, h.x, h.y + 18, h.rx, h.ry); c.fillStyle = 'rgba(150,226,244,.42)'; c.fill(); c.lineWidth = 4; c.strokeStyle = 'rgba(224,250,255,.75)'; c.stroke();
+    c.beginPath(); c.ellipse(h.x - h.rx * 0.2, h.y + 10, h.rx * 0.55, h.ry * 0.5, 0, Math.PI * 1.05, Math.PI * (1.45 + 0.08 * Math.sin(reloj * 2 + i))); c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,.8)'; c.stroke();
+  }
+}
+function corriente(c, reloj) {
+  c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.3)';
+  for (let i = 0; i < 9; i++) { const y = 180 + i * 50, x = (i * 331 + reloj * 420) % (W + 260) - 260; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 60, y - 16, x + 110, y + 16, x + 180, y); c.stroke(); }
+}
+function apagon(c, g) {
+  const j = g.jug, s = c.createRadialGradient(j.x, j.y - 10, 120, j.x, j.y - 10, 330); s.addColorStop(0, 'rgba(6,12,26,0)'); s.addColorStop(1, 'rgba(6,12,26,.88)');
+  c.globalAlpha = Math.min(1, g.t * 3); c.fillStyle = s; c.fillRect(-20, 118, W + 40, 537); c.globalAlpha = 1;
+}
+function anuncio(c, s, t) {
+  c.font = `24px ${TITULO}`; const a = c.measureText(s.nombre).width; c.font = `800 18px ${TEXTO}`; const w = a + c.measureText(s.pista).width + 56, x = 640 - w / 2, y = 138 - Math.max(0, 1 - t * 5) * 30;
+  c.globalAlpha = Math.min(1, t * 5); caja(c, x, y, w, 42, 14); c.strokeStyle = TINTA; relleno(c, C.crema, 4);
+  letra(c, s.nombre, x + 20, y + 29, 24, '#c4301f', 0, 'left'); c.font = `800 18px ${TEXTO}`; c.fillStyle = TINTA; c.fillText(s.pista, x + a + 36, y + 28); c.globalAlpha = 1;
+}
+
 /* ---------- Efectos ---------- */
 
 const REDUCE = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -657,13 +754,16 @@ function pintar(c, g, op) {
     c.globalAlpha = prisa ? 0.3 + Math.sin(reloj * 14) * 0.08 : 0.17; c.fillStyle = prisa ? C.coral : C.crema; c.fill(); c.globalAlpha = 1;
   }
 
+  const pasa = demo ? '' : sorpresa(g);
+  if (pasa === 'mojado') charcos(c, g, reloj);
+
   const ecos = g.ecos.filter((e) => !e.reunido);
   const color = noche ? C.amarillo : C.coral;
   // caminos: enteros mientras planificas, solo lo inmediato cuando corres
   c.strokeStyle = color; c.lineWidth = 4;
   if (espera) { c.setLineDash([2, 12]); c.globalAlpha = 0.6; for (const e of ecos) { camino(c, e, 0, e.x.length); c.stroke(); } c.setLineDash([]); }
   else if (g.fase === 'juego' || g.fase === 'final') for (const e of ecos) {
-    const i = g.paso + (g.fase === 'final' ? e.x.length - 1 : 0);
+    const i = pasoEco(g) + (g.fase === 'final' ? e.x.length - 1 : 0);
     for (let s = 0; s < 4; s++) { camino(c, e, i + s * 18, i + s * 18 + 19); c.globalAlpha = 0.55 - s * 0.13; c.lineWidth = 13 - s * 2.5; c.stroke(); }
   }
   c.globalAlpha = 1;
@@ -713,8 +813,17 @@ function pintar(c, g, op) {
     const caido = g.fase === 'golpe' || (g.fase === 'fin' && !gana);
     gente.push({ x: j.x, y: j.y, o: { fase: reloj * 20, anda: Math.min(1, v / 200) * (g.fase === 'juego' || g.fase === 'final' ? 1 : 0), mira: j.mira, mirax: v > 20 ? j.vx / v : 0, miray: v > 20 ? j.vy / v : 0, cara: caido ? 'golpe' : gana || g.fase === 'hecha' ? 'feliz' : 'normal', salto: gana ? Math.abs(Math.sin(reloj * 7)) * 40 : g.fase === 'hecha' ? Math.sin(Math.min(1, g.tFase * 2.5) * Math.PI) * 26 : 0, escala: 1.08, alfa: j.inmune > 0 && !j.esprint && Math.sin(reloj * 40) > 0.2 ? 0.55 : 1 } });
   }
+  if (pasa === 'jefe' && g.fase !== 'hecha') {
+    const p = posJefe(g), habla = j.parado > 0;
+    gente.push({ x: p.x, y: p.y, o: { ropa: 'jefe', fase: reloj * 9, anda: g.fase === 'juego' && !habla ? 1 : 0, mira: habla ? Math.sign(j.x - p.x) || 1 : p.mira, mirax: p.mira, objeto: 'nota', escala: 1.22 } });
+  }
+  for (const m of g.muebles) gente.push({ y: m.y, m });
   gente.sort((a, b) => a.y - b.y);
-  for (const p of gente) persona(c, p.x, p.y, p.o);
+  for (const p of gente) p.m ? mueble(c, p.m) : persona(c, p.x, p.y, p.o);
+  if (pasa === 'siesta') for (const e of ecos) { const p = posEco(g, e), k = (reloj * 0.7 + e.vuelta * 0.3) % 1; c.globalAlpha = 1 - k; letra(c, 'z', p.x - 16 - k * 12, p.y - 52 - k * 26, 18 + k * 10, '#fff', 5); c.globalAlpha = 1; }
+  if (pasa === 'corriente' && !REDUCE) corriente(c, reloj);
+  if (pasa === 'apagon' && g.fase === 'juego') apagon(c, g);
+  if (pasa && g.fase === 'espera') anuncio(c, SORPRESAS[g.vuelta], g.tFase);
   if (espera && !demo) { const y = j.y - 78 + Math.sin(reloj * 6) * 5; c.beginPath(); c.moveTo(j.x - 13, y - 14); c.lineTo(j.x + 13, y - 14); c.lineTo(j.x, y + 3); c.closePath(); c.strokeStyle = TINTA; relleno(c, '#fff', 4); }
 
   // bocadillo
@@ -890,6 +999,7 @@ const son = new Proxy({
   vuelta() { [72, 79, 84].forEach((m, i) => tono({ f: hz(m), d: 0.3, v: 0.2, t: ctx.currentTime + i * 0.07 })); },
   choque() { tono({ f: 190, a: 48, d: 0.4, v: 0.5, tipo: 'sawtooth' }); soplo({ d: 0.25, v: 0.6, f: 900, a: 200 }); tono({ f: 520, a: 210, d: 0.35, v: 0.2, t: ctx.currentTime + 0.12 }); },
   rebobina() { tono({ f: 180, a: 1500, d: 0.6, v: 0.13, tipo: 'sawtooth' }); soplo({ d: 0.6, v: 0.25, f: 600, a: 4500, q: 4 }); },
+  jefe() { [0, 0.13, 0.26, 0.45].forEach((d, i) => tono({ f: [150, 175, 140, 120][i], a: [130, 160, 125, 95][i], d: 0.11, v: 0.32, tipo: 'sawtooth', t: ctx.currentTime + d })); },
   arranca() { tono({ f: 420, a: 640, d: 0.08, v: 0.14 }); },
   prisa() { tono({ f: 990, d: 0.07, v: 0.13, tipo: 'square' }); },
   apagon() { tono({ f: 300, a: 38, d: 1.1, v: 0.35, tipo: 'sawtooth' }); },
@@ -904,7 +1014,7 @@ const son = new Proxy({
 return { encender, silenciar, pausar, ambiente, son };
 })();
 const main = (() => {
-const { DT, HORAS, avanzar, continuar, crearPartida, nota } = sim;
+const { DT, HORAS, avanzar, continuar, crearPartida, nota, sorpresa } = sim;
 const { C, H, W, avanzarFx, confeti, fx, limpiarFx, onda, pintar, poster, rotulo, temblar } = dibujo;
 const { ambiente, encender, pausar, silenciar, son } = audio;
 const { MARCA } = marca;
@@ -930,7 +1040,7 @@ const partida = () => g; // para las pruebas en navegador
 
 function demo() {
   g = crearPartida({ semilla: 'portada' });
-  g.objetos = []; g.donut = null; g.fase = 'juego'; g.vuelta = 1;
+  g.objetos = []; g.muebles = []; g.donut = null; g.fase = 'juego'; g.vuelta = 1;
   g.ecos = HORAS.map((_, v) => {
     const x = [], y = [], a = v * 0.8, n = 900;
     for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; x.push(640 + Math.sin(t + a) * (300 + v * 38)); y.push(410 + Math.sin(t * 2 + a * 1.7) * (90 + v * 14)); }
@@ -982,7 +1092,8 @@ function musicar() {
 }
 function reaccionar(s) {
   switch (s.tipo) {
-    case 'arranca': son.arranca(); break;
+    case 'arranca': sorpresa(g) === 'apagon' ? son.apagon() : son.arranca(); break;
+    case 'jefe': son.jefe(); rotulo('¿Tienes un minuto?', s.x, s.y - 30, '#fff', 30); break;
     case 'coge': son.coge(s.n); confeti(s.x, s.y, 14, COLORES); onda(s.x, s.y, '#fff'); rotulo(`+${s.puntos}`, s.x, s.y); break;
     case 'donut': son.donut(); confeti(s.x, s.y, 40, ['#ff6fae', '#fff', C.amarillo], 380); onda(s.x, s.y, '#ff6fae', 130); rotulo(`¡El último donut! +${num(s.puntos)}`, s.x, s.y, '#ff9ecb', 32); break;
     case 'esprint': son.esprint(); onda(s.x, s.y, C.amarillo, 46); break;
@@ -1013,14 +1124,15 @@ function resultados() {
       : f.causa === 'choque' ? `Te has chocado con tu yo de las ${HORAS[f.eco].h}. Nadie sabía quién tenía que apartarse.`
         : `${HORAS[g.vuelta].varios[0].toUpperCase()}${HORAS[g.vuelta].varios.slice(1)} pendientes: ${f.faltan}. Se deja para mañana, como todo.`;
   $('fin-puntos').textContent = num(g.puntos); $('fin-letra').textContent = letra; $('fin-nota').textContent = NOTAS[letra];
-  const vsReto = op.meta ? (g.puntos > op.meta ? `¡Reto superado! Eran ${num(op.meta)}.` : `Para ganar el reto te faltan ${num(op.meta - g.puntos + 10)}.`) : '';
-  $('fin-record').textContent = vsReto || (!cuenta ? 'Con cafés de más: no cuenta para el récord.' : esRecord ? (antes ? `¡Nuevo récord! Antes: ${num(antes)}` : '¡Primera marca!') : `Tu récord: ${num(antes)}`);
+  // Con cafés de más no se gana un reto ni se puede lanzar otro.
+  const vsReto = op.meta && cuenta ? (g.puntos > op.meta ? `¡Reto superado! Eran ${num(op.meta)}.` : `Para ganar el reto te faltan ${num(op.meta - g.puntos + 10)}.`) : '';
+  $('fin-record').textContent = vsReto || (!cuenta ? op.meta ? 'Con cafés de más: no cuenta para el reto.' : 'Con cafés de más: no cuenta para el récord.' : esRecord ? (antes ? `¡Nuevo récord! Antes: ${num(antes)}` : '¡Primera marca!') : `Tu récord: ${num(antes)}`);
   $('fin-datos').innerHTML = [['Hora', g.fase === 'fin' && g.vuelta === 7 && (f.gana || f.causa === 'final') ? '17:59' : HORAS[g.vuelta].h], ['Por los pelos', g.datos.roces], ['Atravesados', g.datos.atravesados], ['Donuts', `${g.datos.donuts} de 6`], ['Choques', g.datos.choques]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('b-continuar').hidden = f.gana; $('b-continuar').textContent = `Seguir desde las ${f.causa === 'final' ? '17:59' : HORAS[g.vuelta].h}`;
   ultimoPoster = g.ecos.length ? poster(g, f.gana ? '9 entradas, 9 salidas. Todo en orden.' : 'No he llegado a la salida.') : null;
   $('fin-poster').hidden = !ultimoPoster; if (ultimoPoster) $('fin-poster').src = ultimoPoster.toDataURL('image/jpeg', 0.85);
   const incrustado = window.self !== window.top;
-  $('b-poster').hidden = !ultimoPoster || incrustado; $('b-enlace').hidden = incrustado; $('b-enlace').textContent = 'Retar a alguien';
+  $('b-poster').hidden = !ultimoPoster || incrustado; $('b-enlace').hidden = incrustado || !cuenta; $('b-enlace').textContent = 'Retar a alguien';
   mostrar('fin');
 }
 async function copiarReto() {

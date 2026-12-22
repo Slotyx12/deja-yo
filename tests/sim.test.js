@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DT, HORAS, SALA, avanzar, continuar, crearPartida, limiteFinal, posEco, vaiven } from '../public/src/sim.js';
-import { crearBot, jugar } from './bot.js';
+import { AJUSTES, DT, HORAS, SALA, SORPRESAS, avanzar, continuar, crearPartida, limiteFinal, pasoEco, posEco, posJefe, vaiven } from '../public/src/sim.js';
+import { andando, crearBot, jugar, libre } from './bot.js';
 
 const QUIETO = { x: 0, y: 0 };
 const pasos = (g, inp, s) => { for (let i = 0; i < s / DT; i++) avanzar(g, inp); };
@@ -15,11 +15,11 @@ test('el tiempo espera al primer movimiento', () => {
 });
 test('las cuatro direcciones mueven y las paredes paran', () => {
   for (const [x, y, eje, borde] of [[1, 0, 'x', SALA.x1], [-1, 0, 'x', SALA.x0], [0, 1, 'y', SALA.y1], [0, -1, 'y', SALA.y0]]) {
-    const g = crearPartida({ semilla: 'b' }); pasos(g, QUIETO, 0.5); pasos(g, { x, y }, 4); assert.equal(g.jug[eje], borde);
+    const g = crearPartida({ semilla: 'b' }); g.muebles = []; pasos(g, QUIETO, 0.5); pasos(g, { x, y }, 4); assert.equal(g.jug[eje], borde);
   }
 });
 test('el esprint corre más, recarga y no se puede encadenar', () => {
-  const g = crearPartida({ semilla: 'c' }); arrancar(g); const x = g.jug.x;
+  const g = crearPartida({ semilla: 'c' }); g.muebles = []; arrancar(g); const x = g.jug.x;
   avanzar(g, { x: 1, y: 0, esprint: true }); pasos(g, { x: 1, y: 0 }, 0.16);
   assert.ok(g.jug.x - x > 120); assert.ok(g.jug.recarga > 1.5);
   g.sucesos.length = 0; avanzar(g, { x: 1, y: 0, esprint: true }); assert.ok(!g.sucesos.some((s) => s.tipo === 'esprint'));
@@ -31,7 +31,7 @@ test('quedarse sin tiempo tres veces es una derrota', () => {
   assert.equal(g.vidas, 0); assert.equal(g.fin.gana, false); assert.equal(g.fin.causa, 'tiempo');
 });
 function conEcoDelante() {
-  const g = crearPartida({ semilla: 'e' }); g.mapa[0].puntos = g.objetos = [{ x: 1200, y: 200 }];
+  const g = crearPartida({ semilla: 'e' }); g.muebles = []; g.mapa[0].puntos = g.objetos = [{ x: 1200, y: 200 }];
   g.ecos.push({ x: Array(300).fill(1000), y: Array(300).fill(400), e: [], vuelta: 0, roce: 0 }); arrancar(g); return g;
 }
 test('chocar contigo quita un café, rebobina y devuelve al punto de salida', () => {
@@ -69,3 +69,33 @@ test('la misma semilla da la misma oficina; los objetos caben y no se amontonan'
   });
 });
 test('muchas partidas seguidas acaban siempre', () => { for (let i = 0; i < 25; i++) assert.ok(jugar({ semilla: `m${i}` }, crearBot({ mirada: 0.25, cada: 30, cuidado: 40 })).fin); });
+const enHora = (id, semilla = 'h') => { const g = crearPartida({ semilla }); g.muebles = []; g.vuelta = SORPRESAS.findIndex((s) => s?.id === id); g.objetos = g.mapa[g.vuelta].puntos.map((p) => ({ ...p })); g.donut = null; g.limite = 99; return g; };
+test('los muebles paran, no atrapan, y dejan llegar a todos los objetos', () => {
+  for (let s = 0; s < 80; s++) { const g = crearPartida({ semilla: `mu${s}`, modo: 'extra' }); assert.ok(libre(g, 640, 400));
+    for (const m of g.mapa) for (const p of [...m.puntos, ...(m.donut ? [m.donut] : [])]) { assert.ok(libre(g, p.x, p.y)); assert.ok(andando(g, { x: 640, y: 400 }, p) < 3000); } }
+  for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1]]) for (const esprint of [false, true]) {
+    const g = crearPartida({ semilla: 'x' }); g.objetos = [{ x: 60, y: 600 }]; g.muebles = [{ x: 640 + x * 160, y: 400 + y * 110, w: 134, h: 50 }]; pasos(g, QUIETO, 0.5);
+    for (let i = 0; i < 240; i++) { avanzar(g, { x, y, esprint }); const m = g.muebles[0]; assert.ok(Math.abs(g.jug.x - m.x) >= m.w / 2 + AJUSTES.radioCuerpo - 1e-6 || Math.abs(g.jug.y - m.y) >= m.h / 2 + AJUSTES.radioCuerpo - 1e-6); }
+  }
+});
+test('en los charcos se resbala; fuera, no', () => {
+  const frena = (charcos) => { const g = enHora('mojado'); g.objetos = [{ x: 60, y: 600 }]; g.charcos = charcos; pasos(g, QUIETO, 0.5); pasos(g, { x: 1, y: 0 }, 0.6); const x = g.jug.x, v = g.jug.vx; pasos(g, QUIETO, 0.5); return (g.jug.x - x) / v; };
+  assert.ok(frena([{ x: 640, y: 400, rx: 900, ry: 900 }]) > 4 * frena([]));
+});
+test('la corriente mueve los papeles sin sacarlos de la sala', () => {
+  const g = enHora('corriente'); pasos(g, QUIETO, 0.5); avanzar(g, { x: 1, y: 0 }); const x = g.objetos.map((o) => o.x); let mueve = false;
+  for (let i = 0; i < 1200; i++) { avanzar(g, QUIETO); g.objetos.forEach((o, k) => { mueve ||= Math.abs(o.x - x[k]) > 40; assert.ok(o.x > SALA.x0 && o.x < SALA.x1); }); } assert.ok(mueve);
+});
+test('los otros yoes corren a la hora de comer y se duermen en la siesta', () => {
+  for (const [id, n] of [['prisa', 120], ['siesta', 60], ['jefe', 100]]) assert.equal(pasoEco(enHora(id), 100), n);
+});
+test('el jefe entretiene sin quitar vidas y hay que volver a cruzárselo', () => {
+  const g = enHora('jefe'); g.objetos = [{ x: 60, y: 600 }]; pasos(g, QUIETO, 0.5); avanzar(g, { x: 1, y: 0 });
+  hasta(g, QUIETO, (q) => q.datos.jefe === 1, 20); const { x, y } = g.jug; pasos(g, { x: 1, y: 0 }, AJUSTES.jefeCharla - 0.05); assert.deepEqual([g.jug.x, g.jug.y, g.vidas], [x, y, 3]);
+  pasos(g, { x: 0, y: 1 }, 0.4); assert.ok(g.jug.y > y); assert.equal(g.datos.jefe, 1); assert.ok(posJefe(g).x >= g.jefe[0] && posJefe(g).x <= g.jefe[1]);
+});
+test('el jefe nunca empieza encima de ti', () => {
+  let vistas = 0;
+  for (let i = 0; i < 12; i++) { const g = crearPartida({ semilla: `je${i}` }), b = crearBot({}); for (let k = 0; k < 60000 && g.fase !== 'fin' && !(g.vuelta === 7 && g.fase === 'espera'); k++) avanzar(g, b(g)); if (g.vuelta !== 7) continue; vistas++; assert.ok(Math.hypot(posJefe(g).x - g.jug.x, posJefe(g).y - g.jug.y) > 150); }
+  assert.ok(vistas > 5);
+});

@@ -1,4 +1,4 @@
-import { DT, HORAS, avanzar, continuar, crearPartida, nota } from './sim.js';
+import { DT, HORAS, avanzar, continuar, crearPartida, nota, sorpresa } from './sim.js';
 import { C, H, W, avanzarFx, confeti, fx, limpiarFx, onda, pintar, poster, rotulo, temblar } from './dibujo.js';
 import { ambiente, encender, pausar, silenciar, son } from './audio.js';
 import { MARCA } from './marca.js';
@@ -24,7 +24,7 @@ export const partida = () => g; // para las pruebas en navegador
 
 function demo() {
   g = crearPartida({ semilla: 'portada' });
-  g.objetos = []; g.donut = null; g.fase = 'juego'; g.vuelta = 1;
+  g.objetos = []; g.muebles = []; g.donut = null; g.fase = 'juego'; g.vuelta = 1;
   g.ecos = HORAS.map((_, v) => {
     const x = [], y = [], a = v * 0.8, n = 900;
     for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; x.push(640 + Math.sin(t + a) * (300 + v * 38)); y.push(410 + Math.sin(t * 2 + a * 1.7) * (90 + v * 14)); }
@@ -76,7 +76,8 @@ function musicar() {
 }
 function reaccionar(s) {
   switch (s.tipo) {
-    case 'arranca': son.arranca(); break;
+    case 'arranca': sorpresa(g) === 'apagon' ? son.apagon() : son.arranca(); break;
+    case 'jefe': son.jefe(); rotulo('¿Tienes un minuto?', s.x, s.y - 30, '#fff', 30); break;
     case 'coge': son.coge(s.n); confeti(s.x, s.y, 14, COLORES); onda(s.x, s.y, '#fff'); rotulo(`+${s.puntos}`, s.x, s.y); break;
     case 'donut': son.donut(); confeti(s.x, s.y, 40, ['#ff6fae', '#fff', C.amarillo], 380); onda(s.x, s.y, '#ff6fae', 130); rotulo(`¡El último donut! +${num(s.puntos)}`, s.x, s.y, '#ff9ecb', 32); break;
     case 'esprint': son.esprint(); onda(s.x, s.y, C.amarillo, 46); break;
@@ -107,14 +108,15 @@ function resultados() {
       : f.causa === 'choque' ? `Te has chocado con tu yo de las ${HORAS[f.eco].h}. Nadie sabía quién tenía que apartarse.`
         : `${HORAS[g.vuelta].varios[0].toUpperCase()}${HORAS[g.vuelta].varios.slice(1)} pendientes: ${f.faltan}. Se deja para mañana, como todo.`;
   $('fin-puntos').textContent = num(g.puntos); $('fin-letra').textContent = letra; $('fin-nota').textContent = NOTAS[letra];
-  const vsReto = op.meta ? (g.puntos > op.meta ? `¡Reto superado! Eran ${num(op.meta)}.` : `Para ganar el reto te faltan ${num(op.meta - g.puntos + 10)}.`) : '';
-  $('fin-record').textContent = vsReto || (!cuenta ? 'Con cafés de más: no cuenta para el récord.' : esRecord ? (antes ? `¡Nuevo récord! Antes: ${num(antes)}` : '¡Primera marca!') : `Tu récord: ${num(antes)}`);
+  // Con cafés de más no se gana un reto ni se puede lanzar otro.
+  const vsReto = op.meta && cuenta ? (g.puntos > op.meta ? `¡Reto superado! Eran ${num(op.meta)}.` : `Para ganar el reto te faltan ${num(op.meta - g.puntos + 10)}.`) : '';
+  $('fin-record').textContent = vsReto || (!cuenta ? op.meta ? 'Con cafés de más: no cuenta para el reto.' : 'Con cafés de más: no cuenta para el récord.' : esRecord ? (antes ? `¡Nuevo récord! Antes: ${num(antes)}` : '¡Primera marca!') : `Tu récord: ${num(antes)}`);
   $('fin-datos').innerHTML = [['Hora', g.fase === 'fin' && g.vuelta === 7 && (f.gana || f.causa === 'final') ? '17:59' : HORAS[g.vuelta].h], ['Por los pelos', g.datos.roces], ['Atravesados', g.datos.atravesados], ['Donuts', `${g.datos.donuts} de 6`], ['Choques', g.datos.choques]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('b-continuar').hidden = f.gana; $('b-continuar').textContent = `Seguir desde las ${f.causa === 'final' ? '17:59' : HORAS[g.vuelta].h}`;
   ultimoPoster = g.ecos.length ? poster(g, f.gana ? '9 entradas, 9 salidas. Todo en orden.' : 'No he llegado a la salida.') : null;
   $('fin-poster').hidden = !ultimoPoster; if (ultimoPoster) $('fin-poster').src = ultimoPoster.toDataURL('image/jpeg', 0.85);
   const incrustado = window.self !== window.top;
-  $('b-poster').hidden = !ultimoPoster || incrustado; $('b-enlace').hidden = incrustado; $('b-enlace').textContent = 'Retar a alguien';
+  $('b-poster').hidden = !ultimoPoster || incrustado; $('b-enlace').hidden = incrustado || !cuenta; $('b-enlace').textContent = 'Retar a alguien';
   mostrar('fin');
 }
 async function copiarReto() {

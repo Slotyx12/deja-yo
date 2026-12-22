@@ -1,5 +1,5 @@
 // Todo lo que se ve dentro del lienzo: sala, personajes, objetos y efectos.
-import { AJUSTES, HORAS, SALA, posEco, vaiven } from './sim.js';
+import { AJUSTES, HORAS, SALA, SORPRESAS, pasoEco, posEco, posJefe, sorpresa, vaiven } from './sim.js';
 import { MARCA } from './marca.js';
 
 export const W = 1280;
@@ -95,6 +95,7 @@ const icono = (c, n, x, y, s = 1, giro = 0) => {
 const ROPA = {
   yo: { piel: '#f7c59a', pelo: '#40281f', chaleco: C.amarillo, banda: '#ffffff', pierna: '#27404c' },
   eco: { piel: '#ffb7a4', pelo: '#7d1f2c', chaleco: C.coral, banda: '#ffd3c9', pierna: '#7d1f2c' },
+  jefe: { piel: '#f0b48c', pelo: '#aab4bb', chaleco: '#3b4a66', banda: '#3b4a66', pierna: '#232d40' },
 };
 export function persona(c, x, y, o = {}) {
   const { ropa = 'yo', fase = 0, anda = 0, mira = 1, hora = '', objeto, cara = 'normal', alfa = 1, escala = 1, salto = 0, mirax = 0, miray = 0 } = o;
@@ -118,6 +119,7 @@ export function persona(c, x, y, o = {}) {
   c.fillStyle = k.banda; c.fillRect(-15.5, 2, 31, 5);
   if (hora) { c.fillStyle = TINTA; c.font = `12px ${TITULO}`; c.textAlign = 'center'; c.fillText(hora, 0, -1); }
   else { c.beginPath(); c.moveTo(-6, -14); c.lineTo(0, -5); c.lineTo(6, -14); c.lineWidth = 2.5; c.stroke(); }
+  if (ropa === 'jefe') { c.beginPath(); c.moveTo(-3, -13); c.lineTo(3, -13); c.lineTo(5, 5); c.lineTo(0, 10); c.lineTo(-5, 5); c.closePath(); relleno(c, C.coral, 2); }
   // cabeza
   c.save(); c.scale(mira < 0 ? -1 : 1, 1);
   elipse(c, 0, -32, 19, 18); relleno(c, k.piel);
@@ -186,6 +188,43 @@ function sala(hora, esc) {
   return (salas[clave] = lienzo);
 }
 
+/* ---------- Muebles y sorpresas de cada hora ---------- */
+
+function mueble(c, m) {
+  const x = m.x - m.w / 2, y = m.y - 20;
+  c.strokeStyle = TINTA; c.fillStyle = 'rgba(8,18,26,.28)'; caja(c, x - 4, y + 48, m.w + 8, 18, 9); c.fill();
+  caja(c, x + 2, y + 26, m.w - 4, 33, 6); relleno(c, m.tipo === 2 ? '#8fa3ad' : '#b9743c');
+  if (m.tipo === 2) { for (const k of [1, 2]) { c.beginPath(); c.moveTo(x + k * m.w / 3, y + 34); c.lineTo(x + k * m.w / 3, y + 58); c.stroke(); } for (const k of [0, 1, 2]) { caja(c, x + (k + 0.5) * m.w / 3 - 7, y + 43, 14, 5, 2); c.fillStyle = TINTA; c.fill(); } }
+  caja(c, x, y - 4, m.w, 37, 8); relleno(c, m.tipo === 2 ? '#c3d0d6' : '#e6a562');
+  if (m.tipo === 0) { // ordenador
+    caja(c, m.x + 14, y + 6, 40, 13, 3); relleno(c, '#f4efe2', 2.5);
+    caja(c, m.x - 46, y - 33, 52, 38, 5); relleno(c, '#22343c'); caja(c, m.x - 41, y - 28, 42, 26, 3); c.fillStyle = '#7fd8e0'; c.fill();
+    c.fillStyle = '#fff'; c.fillRect(m.x - 36, y - 22, 22, 3); c.fillRect(m.x - 36, y - 15, 30, 3); c.fillRect(m.x - 26, y + 5, 12, 6);
+  } else if (m.tipo === 1) { // papeleo
+    for (let i = 0; i < 4; i++) { caja(c, m.x - 50 + (i % 2) * 4, y + 8 - i * 6, 44, 15, 3); relleno(c, i % 2 ? '#cfe6ea' : '#fff', 2.5); }
+    caja(c, m.x + 20, y - 8, 20, 22, 4); relleno(c, C.coral, 2.5); c.beginPath(); for (const d of [-4, 1, 6]) { c.moveTo(m.x + 29 + d, y - 8); c.lineTo(m.x + 29 + d * 1.6, y - 20); } c.stroke();
+  } else { c.save(); c.translate(m.x - 28, y - 6); ICONOS.planta(c); c.restore(); caja(c, m.x + 14, y + 2, 34, 18, 4); relleno(c, C.amarillo, 2.5); }
+}
+function charcos(c, g, reloj) {
+  for (const [i, h] of g.charcos.entries()) {
+    elipse(c, h.x, h.y + 18, h.rx, h.ry); c.fillStyle = 'rgba(150,226,244,.42)'; c.fill(); c.lineWidth = 4; c.strokeStyle = 'rgba(224,250,255,.75)'; c.stroke();
+    c.beginPath(); c.ellipse(h.x - h.rx * 0.2, h.y + 10, h.rx * 0.55, h.ry * 0.5, 0, Math.PI * 1.05, Math.PI * (1.45 + 0.08 * Math.sin(reloj * 2 + i))); c.lineWidth = 6; c.strokeStyle = 'rgba(255,255,255,.8)'; c.stroke();
+  }
+}
+function corriente(c, reloj) {
+  c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.3)';
+  for (let i = 0; i < 9; i++) { const y = 180 + i * 50, x = (i * 331 + reloj * 420) % (W + 260) - 260; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 60, y - 16, x + 110, y + 16, x + 180, y); c.stroke(); }
+}
+function apagon(c, g) {
+  const j = g.jug, s = c.createRadialGradient(j.x, j.y - 10, 120, j.x, j.y - 10, 330); s.addColorStop(0, 'rgba(6,12,26,0)'); s.addColorStop(1, 'rgba(6,12,26,.88)');
+  c.globalAlpha = Math.min(1, g.t * 3); c.fillStyle = s; c.fillRect(-20, 118, W + 40, 537); c.globalAlpha = 1;
+}
+function anuncio(c, s, t) {
+  c.font = `24px ${TITULO}`; const a = c.measureText(s.nombre).width; c.font = `800 18px ${TEXTO}`; const w = a + c.measureText(s.pista).width + 56, x = 640 - w / 2, y = 138 - Math.max(0, 1 - t * 5) * 30;
+  c.globalAlpha = Math.min(1, t * 5); caja(c, x, y, w, 42, 14); c.strokeStyle = TINTA; relleno(c, C.crema, 4);
+  letra(c, s.nombre, x + 20, y + 29, 24, '#c4301f', 0, 'left'); c.font = `800 18px ${TEXTO}`; c.fillStyle = TINTA; c.fillText(s.pista, x + a + 36, y + 28); c.globalAlpha = 1;
+}
+
 /* ---------- Efectos ---------- */
 
 const REDUCE = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -234,13 +273,16 @@ export function pintar(c, g, op) {
     c.globalAlpha = prisa ? 0.3 + Math.sin(reloj * 14) * 0.08 : 0.17; c.fillStyle = prisa ? C.coral : C.crema; c.fill(); c.globalAlpha = 1;
   }
 
+  const pasa = demo ? '' : sorpresa(g);
+  if (pasa === 'mojado') charcos(c, g, reloj);
+
   const ecos = g.ecos.filter((e) => !e.reunido);
   const color = noche ? C.amarillo : C.coral;
   // caminos: enteros mientras planificas, solo lo inmediato cuando corres
   c.strokeStyle = color; c.lineWidth = 4;
   if (espera) { c.setLineDash([2, 12]); c.globalAlpha = 0.6; for (const e of ecos) { camino(c, e, 0, e.x.length); c.stroke(); } c.setLineDash([]); }
   else if (g.fase === 'juego' || g.fase === 'final') for (const e of ecos) {
-    const i = g.paso + (g.fase === 'final' ? e.x.length - 1 : 0);
+    const i = pasoEco(g) + (g.fase === 'final' ? e.x.length - 1 : 0);
     for (let s = 0; s < 4; s++) { camino(c, e, i + s * 18, i + s * 18 + 19); c.globalAlpha = 0.55 - s * 0.13; c.lineWidth = 13 - s * 2.5; c.stroke(); }
   }
   c.globalAlpha = 1;
@@ -290,8 +332,17 @@ export function pintar(c, g, op) {
     const caido = g.fase === 'golpe' || (g.fase === 'fin' && !gana);
     gente.push({ x: j.x, y: j.y, o: { fase: reloj * 20, anda: Math.min(1, v / 200) * (g.fase === 'juego' || g.fase === 'final' ? 1 : 0), mira: j.mira, mirax: v > 20 ? j.vx / v : 0, miray: v > 20 ? j.vy / v : 0, cara: caido ? 'golpe' : gana || g.fase === 'hecha' ? 'feliz' : 'normal', salto: gana ? Math.abs(Math.sin(reloj * 7)) * 40 : g.fase === 'hecha' ? Math.sin(Math.min(1, g.tFase * 2.5) * Math.PI) * 26 : 0, escala: 1.08, alfa: j.inmune > 0 && !j.esprint && Math.sin(reloj * 40) > 0.2 ? 0.55 : 1 } });
   }
+  if (pasa === 'jefe' && g.fase !== 'hecha') {
+    const p = posJefe(g), habla = j.parado > 0;
+    gente.push({ x: p.x, y: p.y, o: { ropa: 'jefe', fase: reloj * 9, anda: g.fase === 'juego' && !habla ? 1 : 0, mira: habla ? Math.sign(j.x - p.x) || 1 : p.mira, mirax: p.mira, objeto: 'nota', escala: 1.22 } });
+  }
+  for (const m of g.muebles) gente.push({ y: m.y, m });
   gente.sort((a, b) => a.y - b.y);
-  for (const p of gente) persona(c, p.x, p.y, p.o);
+  for (const p of gente) p.m ? mueble(c, p.m) : persona(c, p.x, p.y, p.o);
+  if (pasa === 'siesta') for (const e of ecos) { const p = posEco(g, e), k = (reloj * 0.7 + e.vuelta * 0.3) % 1; c.globalAlpha = 1 - k; letra(c, 'z', p.x - 16 - k * 12, p.y - 52 - k * 26, 18 + k * 10, '#fff', 5); c.globalAlpha = 1; }
+  if (pasa === 'corriente' && !REDUCE) corriente(c, reloj);
+  if (pasa === 'apagon' && g.fase === 'juego') apagon(c, g);
+  if (pasa && g.fase === 'espera') anuncio(c, SORPRESAS[g.vuelta], g.tFase);
   if (espera && !demo) { const y = j.y - 78 + Math.sin(reloj * 6) * 5; c.beginPath(); c.moveTo(j.x - 13, y - 14); c.lineTo(j.x + 13, y - 14); c.lineTo(j.x, y + 3); c.closePath(); c.strokeStyle = TINTA; relleno(c, '#fff', 4); }
 
   // bocadillo
