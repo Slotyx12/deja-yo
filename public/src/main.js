@@ -218,6 +218,8 @@ function ajustar() {
   const r = marco.getBoundingClientRect(); esc = Math.min(2.5, Math.max(0.5, r.width / W * (devicePixelRatio || 1)));
   esc = Math.round(esc * 20) / 20; lienzo.width = W * esc; lienzo.height = H * esc;
 }
+// La clasificación abierta desde la portada deja la portada de fondo.
+const enPortada = () => pantalla === 'titulo' || (pantalla === 'tabla' && vuelveA === 'titulo');
 function fotograma(ms) {
   requestAnimationFrame(fotograma);
   const dt = Math.min(0.1, (ms - ultimo) / 1000 || 0); ultimo = ms;
@@ -226,7 +228,7 @@ function fotograma(ms) {
   const inp = entrada();
   while (resto >= DT) {
     resto -= DT;
-    if (pantalla === 'titulo') { g.paso++; continue; }
+    if (enPortada()) { g.paso++; continue; }
     const listo = pideEsprint > 0;
     const paso = afinar({ ...inp, esprint: listo, salta: listo && datos.giro });
     if (reanuda) g.antes = true;
@@ -243,7 +245,7 @@ function fotograma(ms) {
   sigCharla -= dt;
   if (sigCharla <= 0) { sigCharla = 3 + Math.random() * 2; const l = g.ecos.filter((e) => !e.reunido); if (l.length && !fx.bocadillo) fx.bocadillo = { v: l[Math.floor(Math.random() * l.length)].vuelta, texto: CHARLA[Math.floor(Math.random() * CHARLA.length)], t: 0 }; }
   if (g.fase === 'fin' && pantalla === 'juego') { tFin += dt; if (g.fin.gana && Math.random() < dt * 9) confeti(200 + Math.random() * 880, 200, 22, COLORES, 300); if (tFin > (g.fin.gana ? 2.6 : 0.35)) resultados(); }
-  pintar(c, g, { esc, reloj, tactil, demo: pantalla === 'titulo' });
+  pintar(c, g, { esc, reloj, tactil, demo: enPortada() });
 }
 
 /* ---------- Arranque ---------- */
