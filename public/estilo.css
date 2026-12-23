@@ -45,7 +45,27 @@ h2{font-size:calc(42*var(--u));line-height:1.05;margin-bottom:calc(10*var(--u))}
 .ancho{display:flex;gap:calc(30*var(--u));align-items:center;width:91%}
 .ancho .texto{flex:1;font-size:calc(17*var(--u))}
 .ancho .botones{gap:calc(9*var(--u))}.ancho .botones button{padding:calc(8*var(--u)) calc(14*var(--u))}
-#fin-poster{width:calc(330*var(--u));border-radius:calc(10*var(--u));transform:rotate(1.6deg);box-shadow:0 calc(8*var(--u)) calc(22*var(--u)) #14262e59}
+ul{list-style:none;margin:0;padding:0}
+.misiones{position:absolute;right:calc(40*var(--u));bottom:calc(76*var(--u));width:calc(330*var(--u));background:var(--crema);border:calc(4*var(--u)) solid var(--tinta);border-radius:calc(20*var(--u));padding:calc(16*var(--u)) calc(18*var(--u));font-size:calc(15*var(--u))}
+.misiones h2{font-size:calc(25*var(--u));margin-bottom:calc(6*var(--u))}
+.misiones li{justify-content:space-between;padding:calc(6*var(--u)) calc(10*var(--u));font-weight:800}
+.misiones li span:first-child{width:auto}.misiones li span:last-child{margin:0}
+.misiones .hecha{background:#bfe8b8}.misiones .hecha span{text-decoration:line-through}
+.misiones p{margin:calc(8*var(--u)) 0 calc(12*var(--u))}.misiones button{width:100%}
+.lateral{width:calc(300*var(--u));flex:none;font-size:calc(14*var(--u));line-height:1.3}
+#fin-poster.chico{width:calc(205*var(--u))}
+#fin-rival{font-weight:800;font-size:calc(17*var(--u));color:#b52a1b}
+#fin-tickets{margin:calc(6*var(--u)) 0 calc(10*var(--u))}#fin-tickets span{display:block}#fin-tickets b{font-size:calc(20*var(--u))}
+.lateral button{padding:calc(8*var(--u)) calc(14*var(--u))}
+.tienda{width:91%;padding:calc(20*var(--u)) calc(28*var(--u))}
+.tienda header,.tienda .pie{display:flex;align-items:center;justify-content:space-between;gap:calc(20*var(--u));font-size:calc(19*var(--u))}
+.tienda h2{margin:0}
+#tienda-lista{display:grid;grid-template-columns:repeat(6,1fr);gap:calc(12*var(--u));margin:calc(14*var(--u)) 0}
+#tienda-lista button{padding:calc(7*var(--u));font-size:calc(14*var(--u))}
+#tienda-lista canvas{width:100%;height:auto;aspect-ratio:1.15;object-fit:cover;border-radius:calc(8*var(--u));margin-bottom:calc(5*var(--u));touch-action:auto}
+#tienda-lista .puesto{background:var(--amarillo)}#tienda-lista .caro canvas{opacity:.5}
+#tienda-aviso{font-weight:800}.letra{font-size:calc(13*var(--u));margin-top:calc(8*var(--u))}
+#fin-poster{display:block;margin-bottom:calc(16*var(--u));width:calc(290*var(--u));border-radius:calc(10*var(--u));transform:rotate(1.6deg);box-shadow:0 calc(8*var(--u)) calc(22*var(--u)) #14262e59}
 .total{display:flex;align-items:center;gap:calc(16*var(--u));margin:calc(14*var(--u)) 0 calc(6*var(--u))}
 #fin-letra{font-size:calc(56*var(--u));line-height:1;background:var(--coral);color:#fff;border:calc(4*var(--u)) solid var(--tinta);border-radius:50%;width:calc(86*var(--u));aspect-ratio:1;display:grid;place-items:center;transform:rotate(-9deg);flex:none}
 #fin-puntos{display:block;font-size:calc(58*var(--u));line-height:1}

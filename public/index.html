@@ -32,6 +32,12 @@
       </div>
       <p class="teclas"><kbd>WASD</kbd> o <kbd>flechas</kbd> para moverte, <kbd>Espacio</kbd> para esprintar<br><kbd>Esc</kbd> pausa, <kbd>R</kbd> reinicia, <kbd>M</kbd> silencia</p>
     </div>
+    <aside class="misiones">
+      <h2>Misiones de hoy</h2>
+      <ul id="misiones-lista"></ul>
+      <p id="misiones-nota"></p>
+      <button id="b-tienda" type="button"></button>
+    </aside>
     <footer><button type="button" class="b-sonido plano"><span></span></button><button id="b-tabla" type="button" class="plano" hidden>Clasificación de hoy</button><b id="record"></b><span id="aviso"></span></footer>
   </section>
 
@@ -64,7 +70,12 @@
           <button id="b-menu" type="button">Portada</button>
         </div>
       </div>
-      <img id="fin-poster" alt="Póster con el recorrido de cada hora de tu partida">
+      <div class="lateral">
+        <img id="fin-poster" alt="Póster con el recorrido de cada hora de tu partida">
+        <p id="fin-rival"></p>
+        <p id="fin-tickets"></p>
+        <button id="b-tienda-fin" type="button">Ir a la tienda</button>
+      </div>
     </div>
   </section>
 
@@ -88,6 +99,14 @@
           <button id="b-borrar" type="button">Borrar mis marcas</button>
         </div>
       </div>
+    </div>
+  </section>
+  <section data-pantalla="tienda" class="velo" hidden>
+    <div class="panel tienda">
+      <header><h2>Tienda de la planta 3</h2><b id="tienda-tickets"></b></header>
+      <div id="tienda-lista"></div>
+      <div class="pie"><p id="tienda-aviso" role="status"></p><button id="b-tienda-cerrar" type="button">Volver</button></div>
+      <p class="letra">Los tickets se ganan jugando y no se compran con dinero. Nada de aquí da ventaja. Se guarda solo en este navegador.</p>
     </div>
   </section>
 </main>

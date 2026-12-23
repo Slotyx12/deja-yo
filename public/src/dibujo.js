@@ -97,9 +97,35 @@ const ROPA = {
   eco: { piel: '#ffb7a4', pelo: '#7d1f2c', chaleco: C.coral, banda: '#ffd3c9', pierna: '#7d1f2c' },
   jefe: { piel: '#f0b48c', pelo: '#aab4bb', chaleco: '#3b4a66', banda: '#3b4a66', pierna: '#232d40' },
 };
+// Lo comprado en la tienda. Los gorros los llevan también tus otros yoes.
+export const vestido = {};
+const CHALECOS = { azul: '#58b4ff', verde: '#7ddc6f', morado: '#bd97ff' };
+const GORROS = {
+  gorra(c) {
+    c.beginPath(); c.moveTo(12, -44); c.quadraticCurveTo(34, -46, 35, -38); c.quadraticCurveTo(24, -37, 12, -38); c.closePath(); relleno(c, '#1f6fd0');
+    c.beginPath(); c.moveTo(-21, -39); c.quadraticCurveTo(-22, -63, 0, -63); c.quadraticCurveTo(21, -63, 20, -39); c.closePath(); relleno(c, '#2f8fe8'); elipse(c, 0, -63, 3.5, 3); relleno(c, '#fff', 2);
+  },
+  fiesta(c) {
+    c.beginPath(); c.moveTo(-15, -47); c.lineTo(1, -84); c.lineTo(16, -47); c.quadraticCurveTo(0, -41, -15, -47); c.closePath(); relleno(c, '#ff6fae');
+    c.fillStyle = C.amarillo; for (const [x, y] of [[-6, -53], [6, -56], [0, -68]]) { elipse(c, x, y, 3, 3); c.fill(); } elipse(c, 1, -85, 6, 6); relleno(c, '#5fd3e0');
+  },
+  cocinero(c) {
+    c.beginPath(); c.moveTo(-15, -58); c.bezierCurveTo(-32, -62, -26, -84, -10, -80); c.bezierCurveTo(-6, -92, 10, -92, 12, -80); c.bezierCurveTo(28, -84, 32, -62, 15, -58); c.closePath(); relleno(c, '#fff');
+    caja(c, -17, -60, 34, 15, 3); relleno(c, '#fff');
+  },
+  vikingo(c) {
+    for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * 17, -48); c.quadraticCurveTo(s * 34, -48, s * 32, -72); c.quadraticCurveTo(s * 24, -60, s * 14, -58); c.closePath(); relleno(c, '#fff1d0'); }
+    c.beginPath(); c.moveTo(-21, -40); c.quadraticCurveTo(-21, -66, 0, -66); c.quadraticCurveTo(21, -66, 20, -40); c.closePath(); relleno(c, '#a9b7c0'); caja(c, -22, -46, 44, 8, 3); relleno(c, '#d9a63c');
+  },
+  corona(c) {
+    c.beginPath(); c.moveTo(-18, -46); c.lineTo(-21, -72); c.lineTo(-9, -60); c.lineTo(0, -77); c.lineTo(9, -60); c.lineTo(21, -72); c.lineTo(18, -46); c.closePath(); relleno(c, '#ffc928');
+    for (const [x, k] of [[-10, '#ff5a48'], [0, '#5fd3e0'], [10, '#ff5a48']]) { elipse(c, x, -52, 3, 3); relleno(c, k, 1.5); }
+  },
+};
 export function persona(c, x, y, o = {}) {
   const { ropa = 'yo', fase = 0, anda = 0, mira = 1, hora = '', objeto, cara = 'normal', alfa = 1, escala = 1, salto = 0, mirax = 0, miray = 0 } = o;
-  const k = ROPA[ropa], paso = Math.sin(fase) * anda, bote = Math.abs(Math.cos(fase)) * 3 * anda;
+  const chaleco = o.chaleco ?? vestido.chaleco, gorro = o.gorro ?? vestido.gorro;
+  const k = ropa === 'yo' && CHALECOS[chaleco] ? { ...ROPA.yo, chaleco: CHALECOS[chaleco] } : ROPA[ropa], paso = Math.sin(fase) * anda, bote = Math.abs(Math.cos(fase)) * 3 * anda;
   c.save(); c.globalAlpha *= alfa; c.translate(x, y); c.scale(escala, escala); c.lineJoin = c.lineCap = 'round'; c.strokeStyle = TINTA;
   c.fillStyle = 'rgba(8,18,26,.32)'; elipse(c, 0, 20, 21 - Math.min(8, salto / 4), 7); c.fill();
   c.translate(0, -salto);
@@ -142,6 +168,7 @@ export function persona(c, x, y, o = {}) {
       c.beginPath(); c.moveTo(ex - 4, -19); c.lineTo(ex + 4, -19); c.stroke();
     } else { c.beginPath(); c.arc(ex, -23, 4.5, 0.2, Math.PI - 0.2); c.stroke(); }
   }
+  if (ropa !== 'jefe' && GORROS[gorro]) { c.strokeStyle = TINTA; GORROS[gorro](c); }
   c.restore();
   if (objeto) icono(c, objeto, 25, -36, 0.5);
   c.restore();
@@ -150,15 +177,17 @@ export function persona(c, x, y, o = {}) {
 /* ---------- Sala: se pinta una vez por hora ---------- */
 
 const CIELOS = [['#ffd9a0', '#9adcf0'], ['#c8efff', '#7fd0f2'], ['#c8efff', '#68c6f0'], ['#d5f4ff', '#57bdee'], ['#d5f4ff', '#57bdee'], ['#e4f3ee', '#74c3e6'], ['#fbe8c0', '#8ac6de'], ['#ffd08a', '#9fbfd6'], ['#ff7b54', '#7a3b8f']];
+// Colores de la moqueta: fondo, cuadros, alfombra y su borde.
+const SUELOS = { normal: ['#1f7a80', '#23858b', '#2b969a', '#46aeb0'], cesped: ['#3c8a4c', '#439654', '#54a862', '#76c281'], marino: ['#2c4f8f', '#31589d', '#3f6bb5', '#6089cc'] };
 const salas = {};
 function sala(hora, esc) {
-  const clave = `${hora}@${esc}`;
+  const tema = hora < 8 && SUELOS[vestido.sala] ? vestido.sala : 'normal', T = SUELOS[tema], clave = `${hora}@${esc}@${tema}`;
   if (salas[clave]) return salas[clave];
   const noche = hora === 8, lienzo = new OffscreenCanvas(W * esc, H * esc), c = lienzo.getContext('2d');
   c.scale(esc, esc); c.lineJoin = c.lineCap = 'round';
   // moqueta
-  c.fillStyle = noche ? C.ciruela : '#1f7a80'; c.fillRect(0, 0, W, H);
-  c.fillStyle = noche ? '#3e275a' : '#23858b';
+  c.fillStyle = noche ? C.ciruela : T[0]; c.fillRect(0, 0, W, H);
+  c.fillStyle = noche ? '#3e275a' : T[1];
   for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) if ((x + y) % 2) c.fillRect(x * 80, 128 + y * 80, 80, 80);
   c.fillStyle = noche ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.07)';
   for (let i = 0; i < 900; i++) c.fillRect((i * 397.3) % W, 130 + ((i * 211.7) % 590), 3, 3);
@@ -166,8 +195,8 @@ function sala(hora, esc) {
   c.fillStyle = noche ? 'rgba(255,150,70,.2)' : 'rgba(255,248,214,.1)';
   for (const x of [330, 520, 710]) { c.beginPath(); c.moveTo(x, 128); c.lineTo(x + 150, 128); c.lineTo(x + 40, 720); c.lineTo(x - 180, 720); c.fill(); }
   // alfombra reloj
-  elipse(c, 640, 397, 238, 190); c.fillStyle = noche ? '#4a2f6b' : '#2b969a'; c.fill();
-  c.lineWidth = 5; c.strokeStyle = noche ? '#5d3f80' : '#46aeb0'; c.stroke();
+  elipse(c, 640, 397, 238, 190); c.fillStyle = noche ? '#4a2f6b' : T[2]; c.fill();
+  c.lineWidth = 5; c.strokeStyle = noche ? '#5d3f80' : T[3]; c.stroke();
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = Math.sin(a), k = -Math.cos(a), r = i % 3 ? 0.9 : 0.84; c.beginPath(); c.moveTo(640 + s * 238 * r, 397 + k * 190 * r); c.lineTo(640 + s * 238 * 0.95, 397 + k * 190 * 0.95); c.lineWidth = i % 3 ? 4 : 8; c.stroke(); }
   // pared
   c.fillStyle = noche ? '#e88f5d' : '#f4e3bd'; c.fillRect(0, 0, W, 118);
@@ -328,7 +357,9 @@ export function pintar(c, g, op) {
       c.beginPath(); c.ellipse(j.x, j.y + 20, 30, 12, 0, -Math.PI / 2, -Math.PI / 2 + TAU * lista); c.strokeStyle = lista >= 1 ? '#fff' : '#8fd8dc'; c.stroke();
     }
     if (j.esprint > 0) fx.estela.push({ x: j.x, y: j.y, m: j.mira, t: 0 });
-    for (const p of fx.estela) persona(c, p.x, p.y, { mira: p.m, alfa: 0.35 * (1 - p.t / 0.22) });
+    if (j.esprint > 0 && vestido.estela === 'confeti' && fx.trozos.length < 250) confeti(j.x, j.y, 3, [C.amarillo, '#5fd3e0', '#ff9ecb', '#fff'], 90);
+    if (vestido.estela === 'arcoiris') for (const p of fx.estela) ['#ff5a48', '#ff9a3c', '#ffd21f', '#7be08a', '#5fd3e0', '#a9a0ff'].forEach((k, i) => { c.globalAlpha = 0.75 * (1 - p.t / 0.22); c.fillStyle = k; elipse(c, p.x, p.y - 32 + i * 9, 13, 5.5); c.fill(); c.globalAlpha = 1; });
+    else for (const p of fx.estela) persona(c, p.x, p.y, { mira: p.m, alfa: 0.35 * (1 - p.t / 0.22) });
     const caido = g.fase === 'golpe' || (g.fase === 'fin' && !gana);
     gente.push({ x: j.x, y: j.y, o: { fase: reloj * 20, anda: Math.min(1, v / 200) * (g.fase === 'juego' || g.fase === 'final' ? 1 : 0), mira: j.mira, mirax: v > 20 ? j.vx / v : 0, miray: v > 20 ? j.vy / v : 0, cara: caido ? 'golpe' : gana || g.fase === 'hecha' ? 'feliz' : 'normal', salto: gana ? Math.abs(Math.sin(reloj * 7)) * 40 : g.fase === 'hecha' ? Math.sin(Math.min(1, g.tFase * 2.5) * Math.PI) * 26 : 0, escala: 1.08, alfa: j.inmune > 0 && !j.esprint && Math.sin(reloj * 40) > 0.2 ? 0.55 : 1 } });
   }
@@ -343,7 +374,7 @@ export function pintar(c, g, op) {
   if (pasa === 'corriente' && !REDUCE) corriente(c, reloj);
   if (pasa === 'apagon' && g.fase === 'juego') apagon(c, g);
   if (pasa && g.fase === 'espera') anuncio(c, SORPRESAS[g.vuelta], g.tFase);
-  if (espera && !demo) { const y = j.y - 78 + Math.sin(reloj * 6) * 5; c.beginPath(); c.moveTo(j.x - 13, y - 14); c.lineTo(j.x + 13, y - 14); c.lineTo(j.x, y + 3); c.closePath(); c.strokeStyle = TINTA; relleno(c, '#fff', 4); }
+  if (espera && !demo) { const y = j.y - (vestido.gorro ? 100 : 78) + Math.sin(reloj * 6) * 5; c.beginPath(); c.moveTo(j.x - 13, y - 14); c.lineTo(j.x + 13, y - 14); c.lineTo(j.x, y + 3); c.closePath(); c.strokeStyle = TINTA; relleno(c, '#fff', 4); }
 
   // bocadillo
   const b = fx.bocadillo;
@@ -423,6 +454,18 @@ function mampara(c, g, { espera, tactil, reloj, noche }) {
     c.save(); c.translate(640, 340); c.scale(s, s); caja(c, -430, -105, 860, 200, 24); c.strokeStyle = TINTA; relleno(c, t < 3.6 ? '#22343c' : C.amarillo, 7);
     letra(c, dice[0], 0, -6, 56, t < 1.5 ? '#fff' : t < 3.6 ? C.coral : TINTA, 0); c.font = `800 25px ${TEXTO}`; c.fillStyle = t < 3.6 ? '#fff' : TINTA; c.fillText(dice[1], 0, 48); c.restore();
   }
+}
+
+/* ---------- Muestra de un artículo de la tienda ---------- */
+
+export function muestra(l, a) {
+  const c = l.getContext('2d'); l.width = 200; l.height = 200; c.scale(2, 2); c.lineCap = c.lineJoin = 'round';
+  const T = SUELOS[a.tipo === 'sala' ? a.id : 'normal'];
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { c.fillStyle = T[(x + y) % 2]; c.fillRect(x * 25, y * 25, 25, 25); }
+  if (a.tipo === 'sala') { elipse(c, 50, 50, 38, 30); c.fillStyle = T[2]; c.fill(); c.lineWidth = 3; c.strokeStyle = T[3]; c.stroke(); return; }
+  if (a.id === 'arcoiris') ['#ff5a48', '#ff9a3c', '#ffd21f', '#7be08a', '#5fd3e0', '#a9a0ff'].forEach((k, i) => { c.fillStyle = k; c.fillRect(4, 30 + i * 8, 56, 8); });
+  if (a.id === 'confeti') for (let i = 0; i < 26; i++) { c.save(); c.translate(4 + (i * 37) % 52, 24 + (i * 23) % 58); c.rotate(i); c.fillStyle = [C.amarillo, '#5fd3e0', '#ff9ecb', '#fff'][i % 4]; c.fillRect(-4, -2, 8, 4); c.restore(); }
+  persona(c, a.tipo === 'estela' ? 68 : 50, a.tipo === 'gorro' ? 89 : 66, { gorro: a.tipo === 'gorro' ? a.id : '', chaleco: a.tipo === 'chaleco' ? a.id : '', mirax: a.tipo === 'estela' ? 1 : 0, escala: a.tipo === 'gorro' ? 0.86 : 0.95 });
 }
 
 /* ---------- Póster con el recorrido del día ---------- */

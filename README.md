@@ -27,6 +27,7 @@ Importa el repositorio en <https://vercel.com/new> y pulsa *Deploy*. `vercel.jso
 - `public/src/dibujo.js`: sala, personajes y efectos en canvas.
 - `public/src/audio.js`: música y efectos generados con Web Audio.
 - `public/src/main.js`: controles, pantallas, récords y retos.
+- `public/src/progreso.js`: tickets, misiones del día y tienda. Solo estética; no afecta a las reglas.
 - `public/src/marca.js`: nombre y logotipo de la empresa.
 - `npm test` prueba las reglas; `node tools/equilibrio.js` mide la dificultad con jugadores automáticos; `npm run offline` regenera la versión de un solo archivo.
 

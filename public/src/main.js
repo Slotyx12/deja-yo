@@ -1,8 +1,9 @@
 import { DT, HORAS, avanzar, continuar, crearPartida, nota, sorpresa } from './sim.js';
-import { C, H, W, avanzarFx, confeti, fx, limpiarFx, onda, pintar, poster, rotulo, temblar } from './dibujo.js';
+import { C, H, W, avanzarFx, confeti, fx, limpiarFx, muestra, onda, pintar, poster, rotulo, temblar, vestido } from './dibujo.js';
 import { ambiente, encender, pausar, silenciar, son } from './audio.js';
 import { MARCA } from './marca.js';
 import { MAX_CINTA, afinar, diaMadrid, grabar } from './cinta.js';
+import { ARTICULOS, PREMIO_MISION, PREMIO_TODAS, estadoMisiones, premiar, progresoNuevo, pulsarArticulo, rival } from './progreso.js';
 import { jugador, olvidarJugador, pedir, recordarApodo } from './tabla.js';
 
 const $ = (id) => document.getElementById(id);
@@ -11,7 +12,7 @@ const num = (n) => n.toLocaleString('es-ES', { useGrouping: 'always' });
 
 /* ---------- Datos guardados en este navegador ---------- */
 const CLAVE = 'deja-yo';
-const datos = { record: { normal: 0, extra: 0 }, diario: {}, victorias: 0, partidas: 0, giro: false, mudo: false };
+const datos = { record: { normal: 0, extra: 0 }, diario: {}, victorias: 0, partidas: 0, giro: false, mudo: false, ...progresoNuevo() };
 try { Object.assign(datos, JSON.parse(localStorage.getItem(CLAVE) || '{}')); } catch { /* sin almacenamiento */ }
 const guardar = () => { try { localStorage.setItem(CLAVE, JSON.stringify(datos)); } catch { /* da igual */ } };
 
@@ -60,7 +61,7 @@ function titulo() {
   x.querySelector('small').textContent = datos.victorias ? 'Un solo café y menos tiempo' : 'Se desbloquea al salir a tu hora';
   $('b-diario').querySelector('small').textContent = datos.diario[hoy()] ? `Tu marca de hoy: ${num(datos.diario[hoy()])}` : 'La misma oficina para todos';
   $('record').textContent = datos.record.normal ? `Tu récord: ${num(datos.record.normal)}` : '';
-  mostrar('titulo'); if (tabla?.dia !== hoy()) consultar(); else $('b-tabla').hidden = false;
+  pintarMisiones(); mostrar('titulo'); if (tabla?.dia !== hoy()) consultar(); else $('b-tabla').hidden = false;
 }
 function pausa(v) {
   if (v && pantalla === 'juego' && g.fase !== 'fin') { mostrar('pausa'); teclas.clear(); pausar(true); }
@@ -113,7 +114,9 @@ function resultados() {
   $('fin-puntos').textContent = num(g.puntos); $('fin-letra').textContent = letra; $('fin-nota').textContent = NOTAS[letra];
   // Con cafés de más no se gana un reto ni se puede lanzar otro.
   const vsReto = op.meta && cuenta ? (g.puntos > op.meta ? `¡Reto superado! Eran ${num(op.meta)}.` : `Para ganar el reto te faltan ${num(op.meta - g.puntos + 10)}.`) : '';
-  $('fin-record').textContent = vsReto || (!cuenta ? op.meta ? 'Con cafés de más: no cuenta para el reto.' : 'Con cafés de más: no cuenta para el récord.' : esRecord ? (antes ? `¡Nuevo récord! Antes: ${num(antes)}` : '¡Primera marca!') : `Tu récord: ${num(antes)}`);
+  $('fin-record').textContent = vsReto || (!cuenta ? op.meta ? 'Con cafés de más: no cuenta para el reto.' : 'Con cafés de más: no cuenta para el récord.' : esRecord ? (antes ? `¡Nuevo récord! Antes: ${num(antes)}` : '¡Primera marca!') : `¡Por ${num(antes - g.puntos + 10)} puntos! Tu récord es ${num(antes)}.`);
+  // Al seguir con cafés de más, esta partida ya cobró al perder.
+  pintarPremios(cuenta ? premiar(datos, g, op, esRecord, hoy()) : null); guardar();
   $('fin-datos').innerHTML = [['Hora', g.fase === 'fin' && g.vuelta === 7 && (f.gana || f.causa === 'final') ? '17:59' : HORAS[g.vuelta].h], ['Por los pelos', g.datos.roces], ['Atravesados', g.datos.atravesados], ['Donuts', `${g.datos.donuts} de 6`], ['Choques', g.datos.choques]].map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
   $('b-continuar').hidden = f.gana; $('b-continuar').textContent = `Seguir desde las ${f.causa === 'final' ? '17:59' : HORAS[g.vuelta].h}`;
   ultimoPoster = g.ecos.length ? poster(g, f.gana ? '9 entradas, 9 salidas. Todo en orden.' : 'No he llegado a la salida.') : null;
@@ -121,9 +124,53 @@ function resultados() {
   const incrustado = window.self !== window.top;
   $('b-poster').hidden = !ultimoPoster || incrustado; $('b-enlace').hidden = incrustado || !cuenta; $('b-enlace').textContent = 'Retar a alguien';
   publicable = op.tipo === 'diario' && cuenta && g.puntos > 0 && cinta.length <= MAX_CINTA ? { dia: op.semilla, puntos: g.puntos, cinta } : null;
-  $('b-publicar').hidden = !tabla || !publicable;
+  $('b-publicar').hidden = !tabla || !publicable; decirRival();
   mostrar('fin');
 }
+
+/* ---------- Tickets, misiones y tienda ---------- */
+const crear = (etiqueta, texto, clase) => { const e = document.createElement(etiqueta); if (texto !== undefined) e.textContent = texto; if (clase) e.className = clase; return e; };
+const tickets = (n) => `${num(n)} ticket${n === 1 ? '' : 's'}`;
+function pintarMisiones() {
+  const lista = estadoMisiones(datos, hoy());
+  $('misiones-lista').replaceChildren(...lista.map((m) => { const li = crear('li', undefined, m.hecha ? 'hecha' : ''); li.append(crear('span', m.texto), crear('b', m.hecha ? 'Hecha' : m.meta > 1 ? `${num(m.va)}/${num(m.meta)}` : `+${PREMIO_MISION}`)); return li; }));
+  $('misiones-nota').textContent = lista.every((m) => m.hecha) ? 'Las tres hechas. Mañana, más.' : `+${PREMIO_MISION} tickets cada una y +${PREMIO_TODAS} por las tres.`;
+  $('b-tienda').textContent = `Tienda · ${tickets(datos.tickets)}`;
+}
+function pintarPremios(p) {
+  $('fin-tickets').hidden = !p; $('fin-poster').classList.remove('chico'); if (!p) return;
+  const dice = ([n, t]) => `+${n} ${t}`, base = p.lineas.filter(([, t]) => !t.includes('misi')).map(dice).join(', ');
+  const premios = [...(base ? [base] : []), ...p.lineas.filter(([, t]) => t.includes('misi')).map(dice)];
+  $('fin-tickets').replaceChildren(crear('b', `+${tickets(p.total)}`), ...premios.map((t) => crear('span', t)));
+  $('fin-poster').classList.toggle('chico', premios.length > 2);
+}
+// La tabla se vuelve a pedir: alguien puede haberte adelantado mientras jugabas.
+function decirRival() {
+  $('fin-rival').textContent = ''; if (!publicable) return;
+  const { puntos } = publicable, di = () => { $('fin-rival').textContent = rival(tabla, puntos); };
+  di(); const esta = g; consultar().then(() => { if (g === esta) { $('b-publicar').hidden = !tabla || !publicable; di(); } });
+}
+const vestir = () => { for (const t of ['gorro', 'chaleco', 'estela', 'sala']) vestido[t] = datos.puesto[t]; };
+function pintarTienda(aviso = '') {
+  $('tienda-tickets').textContent = `Tienes ${tickets(datos.tickets)}`; $('tienda-aviso').textContent = aviso;
+  for (const a of ARTICULOS) {
+    const b = $(`art-${a.id}`), mio = datos.compras.includes(a.id), puesto = datos.puesto[a.tipo] === a.id;
+    b.classList.toggle('puesto', puesto); b.classList.toggle('caro', !mio && datos.tickets < a.precio); b.setAttribute('aria-pressed', String(puesto));
+    b.querySelector('small').textContent = puesto ? 'Puesto' : mio ? 'Tuyo · ponértelo' : tickets(a.precio);
+  }
+}
+function montarTienda() {
+  $('tienda-lista').replaceChildren(...ARTICULOS.map((a) => {
+    const b = crear('button'), l = crear('canvas'); b.type = 'button'; b.id = `art-${a.id}`; muestra(l, a); b.append(l, crear('span', a.nombre), crear('small'));
+    b.addEventListener('click', () => {
+      const r = pulsarArticulo(datos, a.id); vestir(); guardar();
+      if (r === 'comprado') son.donut(); else if (r === 'faltan') son.error(); else son.boton();
+      pintarTienda(r === 'comprado' ? `${a.nombre}: tuyo y puesto.` : r === 'faltan' ? `Te faltan ${tickets(a.precio - datos.tickets)} para ${a.nombre}.` : r === 'puesto' ? `${a.nombre}: puesto.` : `${a.nombre}: quitado.`);
+    });
+    return b;
+  }));
+}
+function verTienda(desde) { vuelveA = desde; pintarTienda(); mostrar('tienda'); }
 
 /* ---------- Clasificación del día ---------- */
 async function consultar() { const t = await pedir(); if (!t.error) tabla = t; $('b-tabla').hidden = !!t.error; return t; }
@@ -159,7 +206,7 @@ async function borrarMarca() {
   decir('Borrando…'); const t = await pedir('DELETE'); if (t.error) { decir(t.error); return; }
   olvidarJugador(); $('apodo').value = ''; tabla = t; pintarTabla(); decir('Tus marcas ya no están en la clasificación.');
 }
-const cerrarTabla = () => (vuelveA === 'fin' ? mostrar('fin') : titulo());
+const cerrarPanel = () => (vuelveA === 'fin' ? mostrar('fin') : titulo());
 async function copiarReto() {
   // El modo va en el enlace: en Horas extra la oficina es otra.
   const clave = `reto-${op.semilla}-${g.puntos}${op.modo === 'extra' ? '-extra' : ''}`, url = `${location.href.split('#')[0]}#${clave}`, texto = `He hecho ${num(g.puntos)} puntos en Déjà Yo. ¿Me superas en la misma oficina? ${url}`;
@@ -178,7 +225,7 @@ addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return;
   if (e.code === 'KeyM') { if (!e.repeat) mudo(); return; }
   if (e.code === 'KeyR' && !e.repeat && ['juego', 'pausa', 'fin'].includes(pantalla)) { pausar(false); otraVez(); return; }
-  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (pantalla === 'tabla') cerrarTabla(); else if (pantalla === 'fin') titulo(); else pausa(pantalla === 'juego'); return; }
+  if ((e.code === 'Escape' || e.code === 'KeyP') && !e.repeat) { if (pantalla === 'tabla' || pantalla === 'tienda') cerrarPanel(); else if (pantalla === 'fin') titulo(); else pausa(pantalla === 'juego'); return; }
   if (pantalla !== 'juego') return;
   tactil = false;
   if (MAPA[e.code]) { teclas.add(e.code); e.preventDefault(); }
@@ -218,8 +265,8 @@ function ajustar() {
   const r = marco.getBoundingClientRect(); esc = Math.min(2.5, Math.max(0.5, r.width / W * (devicePixelRatio || 1)));
   esc = Math.round(esc * 20) / 20; lienzo.width = W * esc; lienzo.height = H * esc;
 }
-// La clasificación abierta desde la portada deja la portada de fondo.
-const enPortada = () => pantalla === 'titulo' || (pantalla === 'tabla' && vuelveA === 'titulo');
+// La clasificación y la tienda abiertas desde la portada dejan la portada de fondo.
+const enPortada = () => pantalla === 'titulo' || (['tabla', 'tienda'].includes(pantalla) && vuelveA === 'titulo');
 function fotograma(ms) {
   requestAnimationFrame(fotograma);
   const dt = Math.min(0.1, (ms - ultimo) / 1000 || 0); ultimo = ms;
@@ -255,7 +302,7 @@ clic('b-diario', () => empezar({ tipo: 'diario', modo: 'normal', semilla: hoy() 
 clic('b-reto', () => empezar({ tipo: 'reto', modo: reto.modo, semilla: reto.semilla, meta: reto.meta }));
 clic('b-otra', otraVez); clic('b-menu', titulo); clic('b-enlace', copiarReto); clic('b-poster', guardarPoster);
 clic('b-continuar', () => { continuar(g); reanuda = true; tFin = 0; limpiarFx(); mostrar('juego'); musicar(); });
-clic('b-tabla', () => verTabla('titulo')); clic('b-publicar', () => verTabla('fin')); clic('b-cerrar', cerrarTabla); clic('b-borrar', borrarMarca);
+clic('b-tabla', () => verTabla('titulo')); clic('b-publicar', () => verTabla('fin')); clic('b-cerrar', cerrarPanel); clic('b-tienda', () => verTienda('titulo')); clic('b-tienda-fin', () => verTienda('fin')); clic('b-tienda-cerrar', cerrarPanel); clic('b-borrar', borrarMarca);
 $('tabla-form').addEventListener('submit', (e) => { e.preventDefault(); publicar(); });
 clic('b-seguir', () => pausa(false)); clic('b-reiniciar', () => { pausar(false); otraVez(); }); clic('b-salir', () => { pausar(false); titulo(); });
 $('b-pausa').addEventListener('click', () => pausa(true));
@@ -266,5 +313,5 @@ for (const t of ['pointerdown', 'keydown']) addEventListener(t, () => encender()
 new ResizeObserver(ajustar).observe(marco);
 $('aviso').textContent = MARCA.aviso;
 if (MARCA.logo) { const i = $('logo'); i.src = MARCA.logo; i.alt = MARCA.nombre; i.hidden = false; $('marca').hidden = true; } else $('marca').textContent = MARCA.nombre;
-mudo(datos.mudo); ajustar(); titulo();
+mudo(datos.mudo); ajustar(); vestir(); montarTienda(); titulo();
 Promise.allSettled([document.fonts.load("40px 'Bagel'"), document.fonts.load("800 20px 'Figtree'")]).then(() => requestAnimationFrame(fotograma));
