@@ -28,7 +28,7 @@ export const partida = () => g; // para las pruebas en navegador
 
 function demo() {
   g = crearPartida({ semilla: 'portada' });
-  g.objetos = []; g.muebles = []; g.donut = null; g.fase = 'juego'; g.vuelta = 1;
+  g.objetos = []; g.muebles = []; g.donut = g.especial = null; g.fase = 'juego'; g.vuelta = 1;
   g.ecos = HORAS.map((_, v) => {
     const x = [], y = [], a = v * 0.8, n = 900;
     for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; x.push(640 + Math.sin(t + a) * (300 + v * 38)); y.push(410 + Math.sin(t * 2 + a * 1.7) * (90 + v * 14)); }
@@ -84,6 +84,10 @@ function reaccionar(s) {
     case 'jefe': son.jefe(); rotulo('¿Tienes un minuto?', s.x, s.y - 30, '#fff', 30); break;
     case 'coge': son.coge(s.n); confeti(s.x, s.y, 14, COLORES); onda(s.x, s.y, '#fff'); rotulo(`+${s.puntos}`, s.x, s.y); break;
     case 'donut': son.donut(); confeti(s.x, s.y, 40, ['#ff6fae', '#fff', C.amarillo], 380); onda(s.x, s.y, '#ff6fae', 130); rotulo(`¡El último donut! +${num(s.puntos)}`, s.x, s.y, '#ff9ecb', 32); break;
+    case 'especial': son.especial(); confeti(s.x, s.y, 30, ['#8ff0f5', '#fff', '#a9a0ff'], 340); onda(s.x, s.y, '#8ff0f5', 120); rotulo(`${s.texto} +${s.puntos}`, s.x, s.y, '#8ff0f5', 28); break;
+    case 'paraguas': son.paraguas(); temblar(10); onda(s.x, s.y, '#3fb7e8', 110); confeti(s.x, s.y, 20, ['#3fb7e8', '#fff'], 320); rotulo('¡Menos mal!', s.x, s.y, '#8ff0f5', 32); break;
+    case 'mueble': s.id === 'luz' ? son.arranca() : son.mueble(); onda(s.x, s.y, C.amarillo, 90); rotulo(s.puntos ? `${s.texto} +${s.puntos}` : s.texto, s.x, s.y - 20, C.amarillo, 26); break;
+    case 'zona': s.bueno ? son.mueble() : son.lento(); rotulo(s.texto, s.x, s.y - 20, s.bueno ? '#9df0b0' : '#d9c2ff', 26); break;
     case 'esprint': son.esprint(); onda(s.x, s.y, C.amarillo, 46); break;
     case 'roce': son.roce(); rotulo(`¡Casi! +${s.puntos}`, s.x, s.y, '#8ff0f5', 24); break;
     case 'atraviesa': son.atraviesa(); temblar(6); confeti(s.x, s.y, 12, [C.coral, '#fff']); rotulo(`¡Con permiso! +${s.puntos}`, s.x, s.y, C.amarillo, 28); break;

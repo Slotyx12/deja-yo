@@ -15,7 +15,13 @@ Un arcade de oficina en el que tu peor compañero eres tú hace una hora. Partid
 
 Recoge todo lo de cada hora antes de que se agote el tiempo. Tus recorridos anteriores se repiten: no te toques. El reloj no corre hasta que te mueves.
 
-La oficina tiene muebles, distintos según la partida, y desde las 11:00 cada hora trae una sorpresa: suelo mojado, corriente, prisas para comer, siesta, apagón y el jefe de paseo. Si sigues una partida perdida con cafés de más, no cuenta para récords ni para retos.
+La oficina tiene muebles, distintos según la partida, y desde las 11:00 cada hora trae una sorpresa: suelo mojado, corriente, prisas para comer, siesta, apagón y el jefe de paseo.
+
+Los muebles también cuentan. Con un rayo amarillo se tocan y valen una vez por hora: la barra de café (9:00) recarga el esprint, el carro de limpieza (11:00) seca las suelas, las fotocopiadoras (12:00) dan puntos, las mesas de comedor (13:00) te hacen correr más y los servidores (15:00) devuelven la luz un momento. Con un cerco basta estar cerca: las mesas de reunión (10:00) y los sofás (14:00) te frenan, y las mesas grandes de las 16:00 te esconden del jefe.
+
+Desde las 12:00 hay además un objeto especial por hora: auriculares (tus otros yoes se paran 2 segundos), reloj (3 segundos más) o paraguas (aguanta un choque). Lo que no uses se pierde al acabar la hora.
+
+Si sigues una partida perdida con cafés de más, no cuenta para récords ni para retos.
 
 ## Publicar en Vercel
 

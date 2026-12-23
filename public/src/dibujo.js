@@ -1,5 +1,5 @@
 // Todo lo que se ve dentro del lienzo: sala, personajes, objetos y efectos.
-import { AJUSTES, HORAS, SALA, SORPRESAS, pasoEco, posEco, posJefe, sorpresa, vaiven } from './sim.js';
+import { AJUSTES, ESPECIALES, OFICIOS, HORAS, SALA, SORPRESAS, pasoEco, posEco, posJefe, sorpresa, vaiven } from './sim.js';
 import { MARCA } from './marca.js';
 
 export const W = 1280;
@@ -63,6 +63,19 @@ const ICONOS = {
     c.beginPath(); c.moveTo(-18, -18); c.lineTo(18, -18); c.lineTo(18, 8); c.lineTo(8, 18); c.lineTo(-18, 18); c.closePath(); relleno(c, '#ff9ecb');
     c.beginPath(); c.moveTo(18, 8); c.lineTo(8, 8); c.lineTo(8, 18); c.stroke();
     c.fillStyle = TINTA; c.font = `22px ${TITULO}`; c.textAlign = 'center'; c.fillText('!', -2, 6);
+  },
+  auriculares(c) {
+    c.beginPath(); c.arc(0, 3, 16, Math.PI, 0); c.lineWidth = 10; c.strokeStyle = TINTA; c.stroke(); c.lineWidth = 4.5; c.strokeStyle = '#a9a0ff'; c.stroke(); c.strokeStyle = TINTA;
+    for (const s of [-1, 1]) { caja(c, s * 16 - 6, 0, 12, 18, 5); relleno(c, '#7f6bd1'); }
+  },
+  reloj(c) {
+    for (const s of [-1, 1]) { elipse(c, s * 12, -15, 7, 6); relleno(c, C.coral); c.beginPath(); c.moveTo(s * 9, 13); c.lineTo(s * 13, 19); c.lineWidth = 4; c.stroke(); }
+    elipse(c, 0, 1, 18, 18); relleno(c, '#fff'); c.beginPath(); c.moveTo(0, -9); c.lineTo(0, 1); c.lineTo(8, 5); c.lineWidth = 3.5; c.stroke();
+  },
+  paraguas(c) {
+    c.beginPath(); c.moveTo(0, -4); c.lineTo(0, 14); c.arc(5, 14, 5, Math.PI, 0, true); c.lineWidth = 4; c.stroke();
+    c.beginPath(); c.arc(0, 0, 22, Math.PI, 0); c.quadraticCurveTo(15, -6, 7.5, 0); c.quadraticCurveTo(0, -6, -7.5, 0); c.quadraticCurveTo(-15, -6, -22, 0); c.closePath(); relleno(c, '#3fb7e8');
+    c.beginPath(); c.moveTo(-7.5, 0); c.quadraticCurveTo(-7, -14, 0, -22); c.quadraticCurveTo(7, -14, 7.5, 0); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2.5; c.stroke();
   },
   donut(c) {
     elipse(c, 0, 0, 22, 21); relleno(c, '#d9913f');
@@ -354,9 +367,27 @@ function corriente(c, reloj) {
   c.lineWidth = 4; c.strokeStyle = 'rgba(255,255,255,.3)';
   for (let i = 0; i < 9; i++) { const y = 180 + i * 50, x = (i * 331 + reloj * 420) % (W + 260) - 260; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + 60, y - 16, x + 110, y + 16, x + 180, y); c.stroke(); }
 }
+// Dónde actúan los muebles: un cerco si basta con estar cerca, un rayo si hay que tocarlos y siguen sin usar.
+function cercos(c, g) {
+  const o = OFICIOS[g.vuelta]; if (!o.zona) return;
+  const m2 = AJUSTES.zona + 10; c.fillStyle = c.strokeStyle = o.lento ? '#c9a5ff' : '#9df0b0'; c.lineWidth = 4;
+  for (const m of g.muebles) { caja(c, m.x - m.w / 2 - m2, m.y - m.h / 2 - m2 + 14, m.w + 2 * m2, m.h + 2 * m2, 34); c.globalAlpha = 0.2; c.fill(); c.globalAlpha = 0.75; c.setLineDash([10, 12]); c.stroke(); c.setLineDash([]); }
+  c.globalAlpha = 1;
+}
+function rayos(c, g, reloj) {
+  if (OFICIOS[g.vuelta].zona) return;
+  for (const m of g.muebles) if (!m.usado) {
+    c.save(); c.translate(m.x + m.w / 2 - 4, m.y - 34 + Math.sin(reloj * 5 + m.x) * 3); c.strokeStyle = TINTA; elipse(c, 0, 0, 14, 14); relleno(c, C.amarillo, 3);
+    c.beginPath(); for (const [x, y] of [[2, -9], [-6, 2], [-1, 2], [-2, 9], [6, -2], [1, -2]]) c.lineTo(x, y); c.closePath(); c.fillStyle = TINTA; c.fill(); c.restore();
+  }
+}
+function especial(c, s, reloj) {
+  elipse(c, s.x, s.y, 32, 32); c.fillStyle = 'rgba(255,255,255,.25)'; c.fill(); c.lineWidth = 5; c.strokeStyle = '#8ff0f5'; c.setLineDash([12, 8]); c.lineDashOffset = -reloj * 30; c.stroke(); c.setLineDash([]); c.lineDashOffset = 0;
+  icono(c, s.tipo, s.x, s.y, 1 + Math.sin(reloj * 6) * 0.06);
+}
 function apagon(c, g) {
   const j = g.jug, s = c.createRadialGradient(j.x, j.y - 10, 120, j.x, j.y - 10, 330); s.addColorStop(0, 'rgba(6,12,26,0)'); s.addColorStop(1, 'rgba(6,12,26,.88)');
-  c.globalAlpha = Math.min(1, g.t * 3); c.fillStyle = s; c.fillRect(-20, 118, W + 40, 537); c.globalAlpha = 1;
+  c.globalAlpha = Math.min(1, g.t * 3) * (1 - Math.min(1, Math.max(0, g.luz - g.t) * 3)); c.fillStyle = s; c.fillRect(-20, 118, W + 40, 537); c.globalAlpha = 1;
 }
 function anuncio(c, s, t) {
   c.font = `24px ${TITULO}`; const a = c.measureText(s.nombre).width; c.font = `800 18px ${TEXTO}`; const w = a + c.measureText(s.pista).width + 56, x = 640 - w / 2, y = 138 - Math.max(0, 1 - t * 5) * 30;
@@ -414,6 +445,8 @@ export function pintar(c, g, op) {
 
   const pasa = demo ? '' : sorpresa(g);
   if (pasa === 'mojado') charcos(c, g, reloj);
+  const oficina = !demo && !noche && ['espera', 'juego', 'golpe', 'rebobina'].includes(g.fase);
+  if (oficina) cercos(c, g);
 
   const ecos = g.ecos.filter((e) => !e.reunido);
   const color = noche ? C.amarillo : C.coral;
@@ -436,6 +469,7 @@ export function pintar(c, g, op) {
       c.fillStyle = 'rgba(8,18,26,.28)'; elipse(c, o.x, o.y + 22, 17 * nace, 5); c.fill();
       icono(c, HORAS[g.vuelta].objeto, o.x, o.y - 6 + bota, nace * (1 + Math.sin(nace * Math.PI) * 0.4));
     });
+    if (g.especial && !g.especial.cogido) especial(c, g.especial, reloj);
     const d = g.donut;
     if (d && !d.cogido && g.t < AJUSTES.donutDur) {
       const f = 1 - g.t / AJUSTES.donutDur; elipse(c, d.x, d.y, 34, 34); c.fillStyle = 'rgba(255,255,255,.22)'; c.fill();
@@ -480,6 +514,10 @@ export function pintar(c, g, op) {
   for (const m of g.muebles) gente.push({ y: m.y, m });
   gente.sort((a, b) => a.y - b.y);
   for (const p of gente) p.m ? (noche ? mueble : DECORADOS[g.vuelta])(c, p.m, reloj) : persona(c, p.x, p.y, p.o);
+  if (oficina) rayos(c, g, reloj);
+  if (oficina && g.fase === 'espera' && g.especial) { const s = g.especial; letra(c, ESPECIALES[s.tipo].pista, Math.min(1150, Math.max(130, s.x)), s.y + 55, 19, '#d6fbff', 6); }
+  if (g.fase === 'juego' && g.paraguas) icono(c, 'paraguas', j.x, j.y - (vestido.gorro ? 108 : 84) + Math.sin(reloj * 5) * 2, 1.15);
+  if (g.fase === 'juego' && g.parada && g.paso < g.parada.hasta) for (const e of ecos) { const p = posEco(g, e); icono(c, 'auriculares', p.x, p.y - 74, 0.75); }
   if (pasa === 'siesta') for (const e of ecos) { const p = posEco(g, e), k = (reloj * 0.7 + e.vuelta * 0.3) % 1; c.globalAlpha = 1 - k; letra(c, 'z', p.x - 16 - k * 12, p.y - 52 - k * 26, 18 + k * 10, '#fff', 5); c.globalAlpha = 1; }
   if (pasa === 'corriente' && !REDUCE) corriente(c, reloj);
   if (pasa === 'apagon' && g.fase === 'juego') apagon(c, g);
@@ -498,7 +536,7 @@ export function pintar(c, g, op) {
   }
 
   for (const p of fx.trozos) { c.save(); c.translate(p.x, p.y); c.rotate(p.g); c.globalAlpha = Math.min(1, (p.d - p.t) * 4); c.fillStyle = p.c; c.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); c.restore(); }
-  for (const p of fx.textos) { const k = p.t / 0.95; c.globalAlpha = Math.min(1, (1 - k) * 3); const s = k < 0.12 ? 0.6 + k * 5 : 1.2 - Math.min(0.2, (k - 0.12) * 2); letra(c, p.texto, p.x, p.y - 34 - 46 * k, p.tam * s, p.color); }
+  for (const p of fx.textos) { const k = p.t / 0.95; c.globalAlpha = Math.min(1, (1 - k) * 3); const s = k < 0.12 ? 0.6 + k * 5 : 1.2 - Math.min(0.2, (k - 0.12) * 2); c.font = `${p.tam * 1.2}px ${TITULO}`; const m = c.measureText(p.texto).width / 2 + 14; letra(c, p.texto, Math.min(W - m, Math.max(m, p.x)), p.y - 34 - 46 * k, p.tam * s, p.color); }
   c.globalAlpha = 1;
 
   if (g.fase === 'golpe') {
@@ -548,7 +586,7 @@ function mampara(c, g, { espera, tactil, reloj, noche }) {
       tactil ? `Arrastra el dedo para moverte. Recoge los ${h.varios}.` : `Muévete con WASD o las flechas. Recoge los ${h.varios}.`,
       'Ese de rojo eres tú hace una hora: repite lo que hiciste. No te toques.',
       tactil ? 'Toca con otro dedo para esprintar: atraviesas a cualquiera.' : 'ESPACIO: esprinta y atraviesa a cualquiera. El donut es opcional, pero es un donut.',
-    ][g.vuelta] ?? 'El tiempo no corre hasta que te mueves. Mira los caminos.';
+    ][g.vuelta] ?? OFICIOS[g.vuelta].pista;
   } else if (g.fase === 'esperaFinal') { a = 'Pilla a tus 8 yoes antes de las 18:00'; b = 'Ahora sí: tócalos a todos. Vuelven sobre sus pasos.'; }
   else if (g.fase === 'juego') { a = `Te ${quedan === 1 ? 'queda' : 'quedan'} ${quedan}`; }
   else if (g.fase === 'final') { a = `Te ${8 - g.reunidos === 1 ? 'falta 1 yo' : `faltan ${8 - g.reunidos} yoes`}`; }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { AJUSTES, DT, HORAS, SALA, SORPRESAS, avanzar, continuar, crearPartida, limiteFinal, pasoEco, posEco, posJefe, vaiven } from '../public/src/sim.js';
+import { AJUSTES, ESPECIALES, DT, HORAS, SALA, SORPRESAS, avanzar, continuar, crearPartida, limiteFinal, pasoEco, posEco, posJefe, vaiven } from '../public/src/sim.js';
 import { andando, crearBot, jugar, libre } from './bot.js';
 
 const QUIETO = { x: 0, y: 0 };
@@ -98,4 +98,48 @@ test('el jefe nunca empieza encima de ti', () => {
   let vistas = 0;
   for (let i = 0; i < 12; i++) { const g = crearPartida({ semilla: `je${i}` }), b = crearBot({}); for (let k = 0; k < 60000 && g.fase !== 'fin' && !(g.vuelta === 7 && g.fase === 'espera'); k++) avanzar(g, b(g)); if (g.vuelta !== 7) continue; vistas++; assert.ok(Math.hypot(posJefe(g).x - g.jug.x, posJefe(g).y - g.jug.y) > 150); }
   assert.ok(vistas > 5);
+});
+
+// Partida parada en una hora concreta, ya en marcha, sin objetos cerca y con un solo mueble (o ninguno).
+const enVuelta = (v, muebles = []) => { const g = crearPartida({ semilla: 'h' }); g.vuelta = v; g.muebles = muebles; g.objetos = [{ x: 60, y: 600 }]; g.donut = g.especial = null; g.charcos = []; g.limite = 99; pasos(g, QUIETO, 0.5); avanzar(g, { x: 0.3, y: 0 }); g.jug.inmune = 0; return g; };
+const pegado = () => [{ x: 640 + 67 + AJUSTES.radioCuerpo + 6, y: 400, w: 134, h: 50 }];
+const ecoEn = (x, y, vx = 0) => ({ x: Array.from({ length: 600 }, (_, i) => x + i * vx), y: Array(600).fill(y), e: [], vuelta: 0, roce: 0, reunido: false });
+const dar = (g, tipo) => { g.especial = { x: g.jug.x, y: g.jug.y, tipo, cogido: false }; avanzar(g, QUIETO); };
+
+test('hay un objeto especial por hora desde las 12:00, alcanzable y sin tapar nada', () => {
+  const tipos = new Set();
+  for (let s = 0; s < 150; s++) { const g = crearPartida({ semilla: `es${s}`, modo: 'extra' });
+    g.mapa.forEach((m, v) => { if (v < 3) return assert.equal(m.especial, null); assert.ok(m.especial, `es${s} ${v}`); tipos.add(m.especial.tipo); assert.ok(libre(g, m.especial.x, m.especial.y)); for (const p of [...m.puntos, m.donut]) assert.ok(Math.hypot(p.x - m.especial.x, p.y - m.especial.y) > 54); }); }
+  assert.deepEqual([...tipos].sort(), Object.keys(ESPECIALES).sort());
+});
+test('los auriculares paran a los otros yoes dos segundos y luego siguen donde estaban', () => {
+  const g = enVuelta(3); g.ecos = [ecoEn(100, 200, 1)]; dar(g, 'auriculares'); const x = posEco(g, g.ecos[0]).x, previsto = posEco(g, g.ecos[0], g.paso + 300).x;
+  pasos(g, QUIETO, 1.9); assert.equal(posEco(g, g.ecos[0]).x, x); while (g.paso < g.parada.desde + 301) avanzar(g, QUIETO);
+  assert.ok(Math.abs(posEco(g, g.ecos[0]).x - x - 61) <= 1); assert.ok(Math.abs(posEco(g, g.ecos[0]).x - previsto) <= 1);
+});
+test('el reloj alarga la hora y el paraguas aguanta un choque, solo uno', () => {
+  const r = enVuelta(3); dar(r, 'reloj'); assert.equal(r.limite, 99 + AJUSTES.relojExtra);
+  const g = enVuelta(3); dar(g, 'paraguas'); g.ecos = [ecoEn(g.jug.x, g.jug.y)]; avanzar(g, QUIETO); assert.deepEqual([g.vidas, g.fase, g.paraguas], [3, 'juego', false]);
+  pasos(g, QUIETO, AJUSTES.paraguasInmune + 0.1); assert.equal(g.vidas, 2);
+});
+test('al repetir la hora vuelven el objeto especial y los muebles, y no se quedan sus puntos', () => {
+  const g = enVuelta(3, pegado()); const antes = g.puntos; g.mapa[3].especial = { x: 900, y: 200, tipo: 'paraguas' }; dar(g, 'reloj'); pasos(g, { x: 1, y: 0 }, 0.1);
+  assert.ok(g.muebles[0].usado && g.puntos > antes); g.limite = g.t; hasta(g, QUIETO, (q) => q.fase === 'espera');
+  assert.deepEqual([g.puntos, g.datos.especiales, g.muebles[0].usado, g.especial.cogido, g.parada, g.paraguas, g.limite], [antes, 0, false, false, null, false, 11]);
+});
+test('cada mueble hace lo suyo, y una vez por hora', () => {
+  const toca = (v, prepara = () => {}) => { const g = enVuelta(v, pegado()); prepara(g); pasos(g, { x: 1, y: 0 }, 0.15); return g; };
+  assert.ok(!toca(0).muebles[0].usado, 'el café no se gasta con el esprint listo');
+  const c = toca(0, (g) => { g.jug.recarga = 2; }); assert.ok(c.muebles[0].usado && c.jug.recarga === 0);
+  assert.ok(toca(2).seco > 3); assert.ok(toca(6).luz > 2);
+  const f = toca(3), n = f.puntos; assert.equal(n, 100); pasos(f, { x: 1, y: 0 }, 1); assert.equal(f.puntos, n);
+  const vel = (v, muebles) => { const g = enVuelta(v, muebles); pasos(g, { x: 0, y: -1 }, 0.12); return -g.jug.vy; };
+  assert.ok(vel(1, pegado()) < 0.7 * vel(1)); assert.ok(vel(5, pegado()) < 0.7 * vel(5)); assert.ok(vel(4, pegado()) > 1.2 * vel(4));
+});
+test('en el carro de limpieza se secan las suelas', () => {
+  const desliza = (seco) => { const g = enVuelta(2); g.charcos = [{ x: 640, y: 400, rx: 900, ry: 900 }]; g.seco = seco; pasos(g, { x: 1, y: 0 }, 0.6); const x = g.jug.x, v = g.jug.vx; pasos(g, QUIETO, 0.5); return (g.jug.x - x) / v; };
+  assert.ok(desliza(0) > 4 * desliza(9));
+});
+test('pegado a una mesa grande el jefe no te pilla', () => {
+  for (const [muebles, veces] of [[[{ x: 640, y: 455, w: 134, h: 50 }], 0], [[], 1]]) { const g = enVuelta(7, muebles); pasos(g, QUIETO, 9); assert.equal(g.datos.jefe > 0 ? 1 : 0, veces); }
 });

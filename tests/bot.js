@@ -41,6 +41,8 @@ export function crearBot({ mirada = 0.6, cada = 10, cuidado = 52 } = {}) {
       return { ...ult };
     }
     const q = g.objetos.filter((o) => !o.cogido);
+    // Va a por el objeto especial solo si le pilla más cerca que lo que tiene que recoger.
+    if (g.especial && !g.especial.cogido) q.push(g.especial);
     meta = q.reduce((a, b) => (andando(g, j, a) <= andando(g, j, b) ? a : b));
     let mejor = -1e9;
     for (let i = 0; i <= 16; i++) {

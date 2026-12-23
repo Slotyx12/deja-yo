@@ -9,16 +9,35 @@ export const AJUSTES = {
   inmuneInicio: 0.9, donutDur: 6,
   multMax: 4, vidas: 3,
   radioCuerpo: 18, resbala: 1.6,
+  auriculares: 2, relojExtra: 3, paraguasInmune: 1, // objetos especiales, en segundos
+  toque: 8, zona: 26, seco: 4, luz: 2.5, comido: 2.5, comidoVel: 1.3, // muebles
   jefeVel: 150, jefeRadio: 48, jefeCharla: 0.9, jefeDescanso: 2.5,
 };
 // Qué pasa a cada hora, además de lo de siempre. Las dos primeras enseñan a jugar.
 export const SORPRESAS = [null, null,
-  { id: 'mojado', nombre: 'Suelo recién fregado', pista: 'En los charcos resbalas.' },
+  { id: 'mojado', nombre: 'Suelo recién fregado', pista: 'En los charcos resbalas. El carro de limpieza te seca las suelas.' },
   { id: 'corriente', nombre: 'Han abierto la ventana', pista: 'Los papeles se mueven con la corriente.' },
   { id: 'prisa', nombre: 'Hora de comer', pista: 'Con hambre, tus otros yoes van más deprisa.' },
   { id: 'siesta', nombre: 'La siesta', pista: 'Tus otros yoes van a medio gas. Aprovecha.' },
   { id: 'apagon', nombre: 'Se va la luz', pista: 'Mira bien dónde está todo: al moverte, se apaga.' },
   { id: 'jefe', nombre: 'El jefe da una vuelta', pista: 'Si te pilla, te entretiene. Esprintar te salva.' },
+];
+// Uno por hora desde las 12:00. Ayudan, pero hay que ir a por ellos.
+export const ESPECIALES = {
+  auriculares: { pista: 'Los para 2 s', aviso: '¡Auriculares! Nadie se mueve' },
+  reloj: { pista: '+3 segundos', aviso: '¡Tres segundos más!' },
+  paraguas: { pista: 'Aguanta un choque', aviso: '¡Paraguas! Aguanta un choque' },
+};
+// Qué hace el mobiliario de cada hora. Con `zona` basta estar cerca y dura mientras sigas ahí; los demás se tocan y valen una vez por hora.
+export const OFICIOS = [
+  { id: 'cafe', aviso: '¡Café! Esprint listo', pista: 'La barra de café recarga el esprint.' },
+  { id: 'reunion', zona: true, lento: 0.6, aviso: 'Te lían en la reunión…', pista: 'Junto a una reunión vas más lento.' },
+  { id: 'fregona', aviso: '¡Suelas secas!', pista: 'El carro de limpieza te seca las suelas.' },
+  { id: 'copia', aviso: '¡Fotocopia!', pista: 'Toca las fotocopiadoras: puntos extra.' },
+  { id: 'comida', aviso: '¡Has picado algo!', pista: 'Toca una mesa y pica algo: corres más un rato.' },
+  { id: 'sofa', zona: true, lento: 0.55, aviso: 'Qué bien se está aquí…', pista: 'Los sofás dan sueño: cerca de ellos vas más lento.' },
+  { id: 'luz', aviso: '¡Vuelve la luz!', pista: 'Toca un servidor y volverá la luz un momento.' },
+  { id: 'escondite', zona: true, aviso: 'Aquí no te ve', pista: 'Pegado a una mesa grande, el jefe no te ve.' },
 ];
 const RITMO = { prisa: 1.2, siesta: 0.6 };
 // Distribuciones de la oficina: centro de cada mueble y tramo que recorre el jefe por el pasillo.
@@ -63,9 +82,23 @@ function crearSala(semilla) {
   return { muebles, charcos, jefe: plano.jefe };
 }
 
+// Con su propio azar, para no mover lo que ya había en cada oficina.
+function ponerEspeciales(semilla, mapa, muebles) {
+  const r = azar(`especial-${semilla}`), tipos = Object.keys(ESPECIALES), giro = Math.floor(r() * tipos.length);
+  mapa.forEach((m, v) => {
+    m.especial = null; if (v < 3) return;
+    for (let i = 0; i < 400; i++) {
+      const p = { x: SALA.x0 + 60 + r() * (SALA.x1 - SALA.x0 - 120), y: SALA.y0 + 50 + r() * (SALA.y1 - SALA.y0 - 100) };
+      if (muebles.some((q) => dentro(q, p, 50)) || [...m.puntos, m.donut].some((q) => dist(p, q) < 95 - i * 0.1)) continue;
+      m.especial = { ...p, tipo: tipos[(v + giro) % tipos.length] }; break;
+    }
+  });
+  return mapa;
+}
+
 function crearMapa(semilla, extra, muebles) {
   const r = azar(semilla);
-  return HORAS.map((_, v) => {
+  return ponerEspeciales(semilla, HORAS.map((_, v) => {
     const puntos = [];
     const poner = (mx, my, sep) => {
       let p;
@@ -82,7 +115,7 @@ function crearMapa(semilla, extra, muebles) {
     };
     for (let i = 0; i < CUANTOS[v] + extra; i++) puntos.push(poner(36, 34, 175));
     return { puntos, donut: v >= 2 ? poner(330, 120, 120) : null };
-  });
+  }), muebles);
 }
 
 // Recorre una grabación hacia delante y hacia atrás sin saltos.
@@ -102,9 +135,9 @@ export function crearPartida({ semilla, modo = 'normal' }) {
     vidas: extra ? 1 : AJUSTES.vidas,
     puntos: 0, mult: 1,
     jug: { x: 640, y: 400, vx: 0, vy: 0, mira: 1, esprint: 0, recarga: 0, inmune: 0, parado: 0 },
-    ecos: [], rec: null, objetos: [], donut: null, limite: 0,
+    ecos: [], rec: null, objetos: [], donut: null, especial: null, limite: 0,
     reunidos: 0, estela: [], antes: false, exigeNueva: true,
-    datos: { roces: 0, atravesados: 0, donuts: 0, choques: 0, jefe: 0, mejorMult: 1, tiempo: 0 },
+    datos: { roces: 0, atravesados: 0, donuts: 0, especiales: 0, choques: 0, jefe: 0, mejorMult: 1, tiempo: 0 },
     fin: null, sucesos: [], copia: null,
   };
   prepararVuelta(g, true);
@@ -115,8 +148,12 @@ function prepararVuelta(g, nueva) {
   const m = g.mapa[g.vuelta];
   g.objetos = m.puntos.map((p) => ({ ...p, cogido: false }));
   g.donut = m.donut && { ...m.donut, cogido: false };
+  g.especial = m.especial && { ...m.especial, cogido: false };
+  // Lo que dan objetos y muebles se acaba con la hora. Los tiempos son instantes de `g.t`.
+  g.parada = null; g.paraguas = false; g.seco = g.comido = g.luz = 0; g.zona = null; g.avisado = false;
+  for (const q of g.muebles) q.usado = false;
   g.limite = Math.max(7, LIMITE[g.vuelta] - (g.modo === 'extra' ? 1 : 0));
-  if (nueva) g.copia = { x: g.jug.x, y: g.jug.y, puntos: g.puntos, roces: g.datos.roces, atr: g.datos.atravesados, donuts: g.datos.donuts };
+  if (nueva) g.copia = { x: g.jug.x, y: g.jug.y, puntos: g.puntos, roces: g.datos.roces, atr: g.datos.atravesados, donuts: g.datos.donuts, especiales: g.datos.especiales };
   Object.assign(g.jug, { x: g.copia.x, y: g.copia.y, vx: 0, vy: 0, esprint: 0, recarga: 0, inmune: 0, parado: 0 });
   g.descansoJefe = 0;
   // El jefe entra por el lado contrario al tuyo.
@@ -132,7 +169,9 @@ function fase(g, f) { g.fase = f; g.tFase = 0; g.sucesos.push({ tipo: 'fase', fa
 
 // La sorpresa solo vale dentro de su hora, no en la salida.
 export const sorpresa = (g) => (['espera', 'juego', 'golpe', 'rebobina', 'hecha'].includes(g.fase) && SORPRESAS[g.vuelta]?.id) || '';
-export const pasoEco = (g, paso = g.paso) => Math.round(Math.max(0, paso) * (RITMO[sorpresa(g)] ?? 1));
+// Con los auriculares, los pasos entre `desde` y `hasta` no cuentan para los otros yoes.
+const sinParada = (g, paso) => (g.parada && paso > g.parada.desde ? Math.max(g.parada.desde, paso - (g.parada.hasta - g.parada.desde)) : paso);
+export const pasoEco = (g, paso = g.paso) => Math.round(Math.max(0, sinParada(g, paso)) * (RITMO[sorpresa(g)] ?? 1));
 export function posJefe(g, t = g.tJefe) {
   const [a, b] = g.jefe, largo = b - a, d = (t * AJUSTES.jefeVel) % (2 * largo);
   return { x: d < largo ? a + d : b - (d - largo), y: 400, mira: d < largo ? 1 : -1 };
@@ -165,7 +204,7 @@ function mover(g, inp, factor = 1) {
   }
   if (j.esprint > 0) j.esprint -= DT;
   else {
-    const k = 1 - Math.exp(-(sorpresa(g) === 'mojado' && enCharco(g, j) ? A.resbala : A.reaccion) * DT);
+    const k = 1 - Math.exp(-(sorpresa(g) === 'mojado' && g.t >= g.seco && enCharco(g, j) ? A.resbala : A.reaccion) * DT);
     j.vx += (x * A.velocidad * factor - j.vx) * k;
     j.vy += (y * A.velocidad * factor - j.vy) * k;
   }
@@ -177,6 +216,39 @@ function mover(g, inp, factor = 1) {
     if (px <= 0 || py <= 0) continue;
     if (px < py) { j.x += Math.sign(dx || 1) * px; j.vx = 0; } else { j.y += Math.sign(dy || 1) * py; j.vy = 0; }
   }
+}
+
+function usarMuebles(g) {
+  const j = g.jug, A = AJUSTES, o = OFICIOS[g.vuelta];
+  g.zona = null;
+  for (const m of g.muebles) {
+    if (!dentro(m, j, A.radioCuerpo + (o.zona ? A.zona : A.toque))) continue;
+    if (o.zona) {
+      g.zona = o.id;
+      if (!g.avisado) { g.avisado = true; g.sucesos.push({ tipo: 'zona', texto: o.aviso, bueno: !o.lento, x: m.x, y: m.y }); }
+      continue;
+    }
+    // El café no se gasta si no te hace falta.
+    if (m.usado || (o.id === 'cafe' && j.recarga <= 0)) continue;
+    m.usado = true;
+    let puntos = 0;
+    if (o.id === 'cafe') j.recarga = 0;
+    else if (o.id === 'fregona') g.seco = g.t + A.seco;
+    else if (o.id === 'copia') puntos = sumar(g, 100);
+    else if (o.id === 'comida') g.comido = g.t + A.comido;
+    else if (o.id === 'luz') g.luz = g.t + A.luz;
+    g.sucesos.push({ tipo: 'mueble', id: o.id, texto: o.aviso, puntos, x: m.x, y: m.y });
+  }
+}
+const ritmoPropio = (g) => (g.zona ? OFICIOS[g.vuelta].lento ?? 1 : g.t < g.comido ? AJUSTES.comidoVel : 1);
+
+function usarEspecial(g) {
+  const s = g.especial, A = AJUSTES;
+  s.cogido = true; g.datos.especiales++;
+  if (s.tipo === 'auriculares') g.parada = { desde: g.paso, hasta: g.paso + Math.round(A.auriculares / DT) };
+  else if (s.tipo === 'reloj') g.limite += A.relojExtra;
+  else g.paraguas = true;
+  g.sucesos.push({ tipo: 'especial', id: s.tipo, texto: ESPECIALES[s.tipo].aviso, x: s.x, y: s.y, puntos: sumar(g, 100) });
 }
 
 function subirMult(g) {
@@ -218,7 +290,7 @@ export function avanzar(g, inp) {
       break;
     }
     case 'juego': {
-      mover(g, inp);
+      mover(g, inp, ritmoPropio(g));
       g.rec.x.push(j.x); g.rec.y.push(j.y); g.rec.e.push(j.esprint > 0 ? 1 : 0);
       g.paso++; g.t += DT; g.datos.tiempo += DT;
       if (sorpresa(g) === 'corriente') g.objetos.forEach((o, i) => {
@@ -235,6 +307,8 @@ export function avanzar(g, inp) {
         d.cogido = true; g.datos.donuts++; j.recarga = 0;
         g.sucesos.push({ tipo: 'donut', x: d.x, y: d.y, puntos: sumar(g, 500) });
       }
+      if (g.especial && !g.especial.cogido && dist(g.especial, j) < A.radioCoger) usarEspecial(g);
+      usarMuebles(g);
       // Acabar la hora va antes que chocar: el empate favorece a quien juega.
       if (g.objetos.every((o) => o.cogido)) {
         const bonus = sumar(g, Math.round(Math.max(0, g.limite - g.t)) * 20);
@@ -245,7 +319,7 @@ export function avanzar(g, inp) {
       }
       g.descansoJefe = Math.max(0, g.descansoJefe - DT);
       if (j.parado <= 0) g.tJefe += DT;
-      if (sorpresa(g) === 'jefe' && !g.descansoJefe && j.inmune <= 0 && dist(posJefe(g), j) < A.jefeRadio) {
+      if (sorpresa(g) === 'jefe' && g.zona !== 'escondite' && !g.descansoJefe && j.inmune <= 0 && dist(posJefe(g), j) < A.jefeRadio) {
         // Entretiene, pero no hace daño: mientras habla nadie te toca.
         j.parado = A.jefeCharla; j.inmune = A.jefeCharla + 0.6; g.descansoJefe = A.jefeCharla + A.jefeDescanso; g.datos.jefe++;
         g.sucesos.push({ tipo: 'jefe', x: j.x, y: j.y });
@@ -254,6 +328,10 @@ export function avanzar(g, inp) {
         e.roce = Math.max(0, e.roce - DT);
         const p = posEco(g, e), c = dist(p, j);
         if (c < A.radioChoque) {
+          if (j.inmune <= 0 && g.paraguas) {
+            g.paraguas = false; j.inmune = A.paraguasInmune; e.roce = 1.2;
+            g.sucesos.push({ tipo: 'paraguas', x: j.x, y: j.y });
+          }
           if (j.inmune <= 0) { perderVida(g, 'choque', e.vuelta); break; }
           if (j.esprint > 0 && e.roce <= 0) {
             e.roce = 1.2; g.datos.atravesados++; subirMult(g);
@@ -279,7 +357,7 @@ export function avanzar(g, inp) {
       if (g.rec.x.length) { const i = Math.min(g.paso, g.rec.x.length - 1); j.x = g.rec.x[i]; j.y = g.rec.y[i]; }
       if (k >= 1) {
         Object.assign(g, { puntos: g.copia.puntos });
-        Object.assign(g.datos, { roces: g.copia.roces, atravesados: g.copia.atr, donuts: g.copia.donuts });
+        Object.assign(g.datos, { roces: g.copia.roces, atravesados: g.copia.atr, donuts: g.copia.donuts, especiales: g.copia.especiales });
         g.antes = true;
         prepararVuelta(g, false);
       }
@@ -323,8 +401,8 @@ export function avanzar(g, inp) {
 export function nota(g) {
   if (!g.fin?.gana) return g.vuelta >= 5 ? 'C' : 'D';
   if (g.ayuda) return 'B';
-  if (g.puntos >= 27000) return 'S';
-  return g.puntos >= 20000 ? 'A' : 'B';
+  if (g.puntos >= 29000) return 'S';
+  return g.puntos >= 21500 ? 'A' : 'B';
 }
 
 // Tras una derrota: tres cafés más en la misma hora, a cambio de no puntuar para el récord.
